@@ -1,0 +1,202 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/auth"
+	"github.com/pratikab/athena/backend/internal/repository"
+)
+
+type UserHandler struct {
+	repo *repository.Repository
+}
+
+func NewUserHandler(repo *repository.Repository) *UserHandler {
+	return &UserHandler{repo: repo}
+}
+
+type CreateUserRequest struct {
+	Email        string `json:"email"`
+	Password     string `json:"password"`
+	FullName     string `json:"full_name"`
+	Role         string `json:"role"`
+	DepartmentID *int64 `json:"department_id"`
+	SectionID    *int64 `json:"section_id"`
+	Year         *int32 `json:"year"`
+}
+
+type UpdateUserRequest struct {
+	Email        string `json:"email"`
+	FullName     string `json:"full_name"`
+	Role         string `json:"role"`
+	DepartmentID *int64 `json:"department_id"`
+	SectionID    *int64 `json:"section_id"`
+	Year         *int32 `json:"year"`
+}
+
+// CreateUser creates a new user
+func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
+	var req CreateUserRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Hash password
+	passwordHash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to hash password")
+		return
+	}
+
+	params := db.CreateUserParams{
+		Email:        req.Email,
+		PasswordHash: passwordHash,
+		FullName:     req.FullName,
+		Role:         req.Role,
+		DepartmentID: pgtype.Int8{Int64: *req.DepartmentID, Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.Int8{Int64: *req.SectionID, Valid: req.SectionID != nil},
+		Year:         pgtype.Int4{Int32: *req.Year, Valid: req.Year != nil},
+	}
+
+	user, err := h.repo.GetQueries().CreateUser(r.Context(), params)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to create user")
+		return
+	}
+
+	// Remove password hash from response
+	user.PasswordHash = ""
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(user)
+}
+
+// GetUser retrieves a user by ID
+func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := auth.ParseIDFromURL(idStr)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		return
+	}
+
+	user, err := h.repo.GetQueries().GetUser(r.Context(), id)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusNotFound, "User not found")
+		return
+	}
+
+	// Remove password hash from response
+	user.PasswordHash = ""
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(user)
+}
+
+// ListUsers retrieves users with pagination
+func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
+	limitStr := r.URL.Query().Get("limit")
+	if limitStr == "" {
+		limitStr = "10"
+	}
+	offsetStr := r.URL.Query().Get("offset")
+	if offsetStr == "" {
+		offsetStr = "0"
+	}
+
+	limit, err := strconv.ParseInt(limitStr, 10, 32)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid limit")
+		return
+	}
+
+	offset, err := strconv.ParseInt(offsetStr, 10, 32)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid offset")
+		return
+	}
+
+	params := db.ListUsersParams{
+		Limit:  int32(limit),
+		Offset: int32(offset),
+	}
+
+	users, err := h.repo.GetQueries().ListUsers(r.Context(), params)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve users")
+		return
+	}
+
+	// Remove password hashes from response
+	for i := range users {
+		users[i].PasswordHash = ""
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(users)
+}
+
+// UpdateUser updates an existing user
+func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := auth.ParseIDFromURL(idStr)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		return
+	}
+
+	var req UpdateUserRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	params := db.UpdateUserParams{
+		ID:           id,
+		Email:        req.Email,
+		FullName:     req.FullName,
+		Role:         req.Role,
+		DepartmentID: pgtype.Int8{Int64: *req.DepartmentID, Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.Int8{Int64: *req.SectionID, Valid: req.SectionID != nil},
+		Year:         pgtype.Int4{Int32: *req.Year, Valid: req.Year != nil},
+	}
+
+	user, err := h.repo.GetQueries().UpdateUser(r.Context(), params)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to update user")
+		return
+	}
+
+	// Remove password hash from response
+	user.PasswordHash = ""
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(user)
+}
+
+// DeleteUser deletes a user
+func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := auth.ParseIDFromURL(idStr)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		return
+	}
+
+	err = h.repo.GetQueries().DeleteUser(r.Context(), id)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to delete user")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "User deleted successfully"})
+}

@@ -1,0 +1,222 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+	"github.com/go-redis/redis/v8"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/nats-io/nats.go"
+	"github.com/pratikab/athena/backend/internal/auth"
+	"github.com/pratikab/athena/backend/internal/config"
+	"github.com/pratikab/athena/backend/internal/handlers"
+	custommiddleware "github.com/pratikab/athena/backend/internal/middleware"
+	"github.com/pratikab/athena/backend/internal/repository"
+	"github.com/pratikab/athena/backend/internal/service"
+)
+
+func main() {
+	// Load configuration
+	cfg := config.Load()
+
+	// Database connection
+	dbPool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("Failed to connect to database: %v", err)
+	}
+	defer dbPool.Close()
+
+	// Test database connection
+	if err := dbPool.Ping(context.Background()); err != nil {
+		log.Fatalf("Failed to ping database: %v", err)
+	}
+	log.Println("Successfully connected to database")
+
+	// Redis connection
+	redisClient := redis.NewClient(&redis.Options{
+		Addr: cfg.RedisURL[8:], // Remove redis:// prefix
+	})
+	defer redisClient.Close()
+
+	// Test Redis connection
+	if err := redisClient.Ping(context.Background()).Err(); err != nil {
+		log.Printf("Failed to connect to Redis: %v (continuing without Redis)", err)
+		redisClient = nil
+	} else {
+		log.Println("Successfully connected to Redis")
+	}
+
+	// NATS connection (optional)
+	natsConn, err := nats.Connect(cfg.NATSURL)
+	if err != nil {
+		log.Printf("Failed to connect to NATS: %v (continuing without NATS)", err)
+		natsConn = nil
+	} else {
+		defer natsConn.Close()
+		log.Println("Successfully connected to NATS")
+	}
+
+	// Initialize MinIO client (TODO: implement file upload handlers)
+	_, err = minio.New(cfg.MinIOEndpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
+		Secure: cfg.MinIOUseSSL,
+	})
+	if err != nil {
+		log.Fatal("Failed to initialize MinIO client:", err)
+	} else {
+		log.Println("Successfully connected to MinIO")
+	}
+
+	// Initialize JWT manager (keeping for backward compatibility)
+	jwtManager := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTExpiration)
+	
+	// Initialize Paseto manager
+	pasetoManager := auth.NewPasetoManager(cfg.JWTSecret, cfg.JWTExpiration)
+
+	// Initialize rate limiter
+	var rateLimiter *custommiddleware.RateLimiter
+	if redisClient != nil {
+		rateLimiter = custommiddleware.NewRateLimiter(redisClient, cfg.RateLimitRequests, cfg.RateLimitWindow)
+	}
+
+	// Initialize repository and services
+	repo := repository.NewRepository(dbPool)
+	substitutionService := service.NewSubstitutionService(repo, natsConn)
+	onDutyService := service.NewOnDutyService(repo)
+
+	// Initialize handlers
+	authHandler := handlers.NewAuthHandlerWithPaseto(repo, jwtManager, pasetoManager)
+	userHandler := handlers.NewUserHandler(repo)
+	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
+	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
+
+	// Setup router
+	router := setupRouter(authHandler, userHandler, substitutionHandler, onDutyHandler, jwtManager, pasetoManager, rateLimiter)
+
+	// Server configuration
+	srv := &http.Server{
+		Addr:    ":" + cfg.Port,
+		Handler: router,
+	}
+
+	// Start server in a goroutine
+	go func() {
+		log.Printf("Server starting on port %s", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Failed to start server: %v", err)
+		}
+	}()
+
+	// Wait for interrupt signal to gracefully shutdown the server
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+	log.Println("Shutting down server...")
+
+	// Graceful shutdown with timeout
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Fatalf("Server forced to shutdown: %v", err)
+	}
+
+	log.Println("Server exited")
+}
+
+func setupRouter(
+	authHandler *handlers.AuthHandler,
+	userHandler *handlers.UserHandler,
+	substitutionHandler *handlers.SubstitutionHandler,
+	onDutyHandler *handlers.OnDutyHandler,
+	jwtManager *auth.JWTManager,
+	pasetoManager *auth.PasetoManager,
+	rateLimiter *custommiddleware.RateLimiter,
+) chi.Router {
+	r := chi.NewRouter()
+
+	// Middleware
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(corsMiddleware())
+
+	// Rate limiting middleware (if Redis is available)
+	if rateLimiter != nil {
+		r.Use(rateLimiter.Middleware())
+	}
+
+	// Health check
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status": "ok", "timestamp": "` + time.Now().Format(time.RFC3339) + `"}`))
+	})
+
+	// Public routes (no authentication required)
+	r.Route("/api/v1/auth", func(r chi.Router) {
+		r.Post("/login", authHandler.Login)
+		r.Post("/register", authHandler.Register)
+	})
+
+	// Protected routes (authentication required)
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(custommiddleware.PasetoAuth(pasetoManager))
+
+		// Auth routes
+		r.Get("/me", authHandler.Me)
+
+		// User routes (admin only for most operations)
+		r.Route("/users", func(r chi.Router) {
+			r.With(custommiddleware.RequireAdmin()).Post("/", userHandler.CreateUser)
+			r.Get("/{id}", userHandler.GetUser)
+			r.With(custommiddleware.RequireAdmin()).Get("/", userHandler.ListUsers)
+			r.With(custommiddleware.RequireAdmin()).Put("/{id}", userHandler.UpdateUser)
+			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", userHandler.DeleteUser)
+		})
+
+		// Substitution routes (teachers and admins)
+		r.Route("/substitutions", func(r chi.Router) {
+			r.With(custommiddleware.RequireTeacher()).Post("/", substitutionHandler.CreateSubstitution)
+			r.Get("/active/{section_id}/{day_order_id}", substitutionHandler.GetActiveSubstitutions)
+		})
+
+		// On-duty request routes
+		r.Route("/on-duty", func(r chi.Router) {
+			// Students can create requests (with rate limiting)
+			if rateLimiter != nil {
+				r.With(rateLimiter.DailyOnDutyLimit()).Post("/", onDutyHandler.CreateOnDutyRequest)
+			} else {
+				r.Post("/", onDutyHandler.CreateOnDutyRequest)
+			}
+			
+			// Teachers can approve/reject
+			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/tutor", onDutyHandler.ApproveByTutor)
+			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/hod", onDutyHandler.ApproveByHOD)
+			r.With(custommiddleware.RequireTeacher()).Put("/{id}/reject", onDutyHandler.RejectRequest)
+		})
+	})
+
+	return r
+}
+
+func corsMiddleware() func(http.Handler) http.Handler {
+	return cors.Handler(cors.Options{
+		AllowedOrigins:   []string{"*"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+		ExposedHeaders:   []string{"Link"},
+		AllowCredentials: true,
+		MaxAge:           300,
+	})
+}

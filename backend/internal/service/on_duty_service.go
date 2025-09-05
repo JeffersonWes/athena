@@ -1,0 +1,126 @@
+package service
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/repository"
+)
+
+type OnDutyService struct {
+	repo *repository.Repository
+}
+
+func NewOnDutyService(repo *repository.Repository) *OnDutyService {
+	return &OnDutyService{
+		repo: repo,
+	}
+}
+
+// CreateOnDutyRequestWithValidation creates an on-duty request with daily limit validation
+func (s *OnDutyService) CreateOnDutyRequestWithValidation(ctx context.Context, params db.CreateOnDutyRequestParams) (db.OnDutyRequest, error) {
+	var request db.OnDutyRequest
+
+	err := s.repo.WithTx(ctx, func(qtx *db.Queries) error {
+		// Check daily limit (1 per student per day)
+		count, err := qtx.CheckDailyOnDutyLimit(ctx, params.StudentID)
+		if err != nil {
+			return fmt.Errorf("failed to check daily limit: %w", err)
+		}
+
+		if count > 0 {
+			return fmt.Errorf("daily limit exceeded: student can only submit 1 on-duty request per day")
+		}
+
+		// Create the request
+		request, err = qtx.CreateOnDutyRequest(ctx, params)
+		if err != nil {
+			return fmt.Errorf("failed to create on-duty request: %w", err)
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return db.OnDutyRequest{}, err
+	}
+
+	return request, nil
+}
+
+// ApproveByTutor approves an on-duty request by tutor
+func (s *OnDutyService) ApproveByTutor(ctx context.Context, requestID int64, tutorID int64) (db.OnDutyRequest, error) {
+	// Verify the tutor is authorized for this request
+	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
+	if err != nil {
+		return db.OnDutyRequest{}, fmt.Errorf("failed to get request: %w", err)
+	}
+
+	if request.TutorID != tutorID {
+		return db.OnDutyRequest{}, fmt.Errorf("unauthorized: tutor not assigned to this request")
+	}
+
+	if request.Status.String != "pending" {
+		return db.OnDutyRequest{}, fmt.Errorf("request is not in pending state")
+	}
+
+	params := db.UpdateOnDutyRequestStatusParams{
+		ID:     requestID,
+		Status: pgtype.Text{String: "tutor_approved", Valid: true},
+	}
+
+	return s.repo.GetQueries().UpdateOnDutyRequestStatus(ctx, params)
+}
+
+// ApproveByHOD approves an on-duty request by HOD
+func (s *OnDutyService) ApproveByHOD(ctx context.Context, requestID int64, hodID int64) (db.OnDutyRequest, error) {
+	// Verify the HOD is authorized for this request
+	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
+	if err != nil {
+		return db.OnDutyRequest{}, fmt.Errorf("failed to get request: %w", err)
+	}
+
+	if request.HodID != hodID {
+		return db.OnDutyRequest{}, fmt.Errorf("unauthorized: HOD not assigned to this request")
+	}
+
+	if request.Status.String != "tutor_approved" {
+		return db.OnDutyRequest{}, fmt.Errorf("request must be tutor approved first")
+	}
+
+	params := db.UpdateOnDutyRequestStatusParams{
+		ID:     requestID,
+		Status: pgtype.Text{String: "hod_approved", Valid: true},
+	}
+
+	return s.repo.GetQueries().UpdateOnDutyRequestStatus(ctx, params)
+}
+
+// RejectRequest rejects an on-duty request
+func (s *OnDutyService) RejectRequest(ctx context.Context, requestID int64, userID int64, userRole string) (db.OnDutyRequest, error) {
+	// Verify authorization based on role
+	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
+	if err != nil {
+		return db.OnDutyRequest{}, fmt.Errorf("failed to get request: %w", err)
+	}
+
+	switch userRole {
+	case "teacher":
+		if request.TutorID != userID && request.HodID != userID {
+			return db.OnDutyRequest{}, fmt.Errorf("unauthorized: teacher not assigned to this request")
+		}
+	case "admin":
+		// Admins can reject any request
+	default:
+		return db.OnDutyRequest{}, fmt.Errorf("unauthorized: insufficient permissions")
+	}
+
+	params := db.UpdateOnDutyRequestStatusParams{
+		ID:     requestID,
+		Status: pgtype.Text{String: "rejected", Valid: true},
+	}
+
+	return s.repo.GetQueries().UpdateOnDutyRequestStatus(ctx, params)
+}

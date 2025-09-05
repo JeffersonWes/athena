@@ -1,0 +1,51 @@
+-- name: CreateSubstitution :one
+INSERT INTO substitutions (period_id, absent_teacher_id, substitute_teacher_id, substitution_date) 
+VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: GetSubstitution :one
+SELECT * FROM substitutions WHERE id = $1 LIMIT 1;
+
+-- name: ListSubstitutions :many
+SELECT * FROM substitutions
+ORDER BY substitution_date DESC, period_id
+LIMIT $1 OFFSET $2;
+
+-- name: GetActiveSubstitutionsBySectionAndDay :many
+SELECT s.*, p.period_number, p.venue, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+WHERE p.section_id = $1 AND p.day_order_id = $2 AND s.substitution_date = CURRENT_DATE
+ORDER BY p.period_number;
+
+-- name: ListSubstitutionsByDate :many
+SELECT * FROM substitutions
+WHERE substitution_date = $1
+ORDER BY period_id
+LIMIT $2 OFFSET $3;
+
+-- name: ListSubstitutionsByTeacher :many
+SELECT * FROM substitutions
+WHERE absent_teacher_id = $1 OR substitute_teacher_id = $1
+ORDER BY substitution_date DESC
+LIMIT $2 OFFSET $3;
+
+-- name: GetSubstitutionForUpdate :one
+SELECT * FROM substitutions 
+WHERE id = $1 
+FOR UPDATE;
+
+-- name: UpdateSubstitution :one
+UPDATE substitutions
+SET period_id = $2, absent_teacher_id = $3, substitute_teacher_id = $4, substitution_date = $5
+WHERE id = $1
+RETURNING *;
+
+-- name: DeleteSubstitution :exec
+DELETE FROM substitutions WHERE id = $1;
+
+-- name: CountSubstitutions :one
+SELECT COUNT(*) FROM substitutions;

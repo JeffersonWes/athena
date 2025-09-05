@@ -1,0 +1,91 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/service"
+)
+
+type SubstitutionHandler struct {
+	service *service.SubstitutionService
+}
+
+func NewSubstitutionHandler(service *service.SubstitutionService) *SubstitutionHandler {
+	return &SubstitutionHandler{service: service}
+}
+
+func (h *SubstitutionHandler) CreateSubstitution(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PeriodID            int64  `json:"period_id"`
+		AbsentTeacherID     int64  `json:"absent_teacher_id"`
+		SubstituteTeacherID int64  `json:"substitute_teacher_id"`
+		SubstitutionDate    string `json:"substitution_date"` // YYYY-MM-DD format
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	if req.PeriodID == 0 || req.AbsentTeacherID == 0 || req.SubstituteTeacherID == 0 || req.SubstitutionDate == "" {
+		http.Error(w, "Missing required fields", http.StatusBadRequest)
+		return
+	}
+
+	// Parse date
+	date, err := time.Parse("2006-01-02", req.SubstitutionDate)
+	if err != nil {
+		http.Error(w, "Invalid date format, use YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	params := db.CreateSubstitutionParams{
+		PeriodID:            req.PeriodID,
+		AbsentTeacherID:     req.AbsentTeacherID,
+		SubstituteTeacherID: req.SubstituteTeacherID,
+		SubstitutionDate:    pgtype.Date{Time: date, Valid: true},
+	}
+
+	substitution, err := h.service.CreateSubstitutionWithNotification(r.Context(), params)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(substitution)
+}
+
+func (h *SubstitutionHandler) GetActiveSubstitutions(w http.ResponseWriter, r *http.Request) {
+	sectionIDStr := chi.URLParam(r, "section_id")
+	dayOrderIDStr := chi.URLParam(r, "day_order_id")
+
+	sectionID, err := strconv.ParseInt(sectionIDStr, 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid section ID", http.StatusBadRequest)
+		return
+	}
+
+	dayOrderID64, err := strconv.ParseInt(dayOrderIDStr, 10, 32)
+	if err != nil {
+		http.Error(w, "Invalid day order ID", http.StatusBadRequest)
+		return
+	}
+	dayOrderID := int32(dayOrderID64)
+
+	substitutions, err := h.service.GetActiveSubstitutionsBySectionAndDay(r.Context(), sectionID, dayOrderID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(substitutions)
+}

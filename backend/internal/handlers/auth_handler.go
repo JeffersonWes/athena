@@ -1,0 +1,244 @@
+package handlers
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/auth"
+	"github.com/pratikab/athena/backend/internal/repository"
+)
+
+type AuthHandler struct {
+	repo          *repository.Repository
+	jwtManager    *auth.JWTManager
+	pasetoManager *auth.PasetoManager
+}
+
+func NewAuthHandler(repo *repository.Repository, jwtManager *auth.JWTManager) *AuthHandler {
+	return &AuthHandler{
+		repo:       repo,
+		jwtManager: jwtManager,
+	}
+}
+
+func NewAuthHandlerWithPaseto(repo *repository.Repository, jwtManager *auth.JWTManager, pasetoManager *auth.PasetoManager) *AuthHandler {
+	return &AuthHandler{
+		repo:          repo,
+		jwtManager:    jwtManager,
+		pasetoManager: pasetoManager,
+	}
+}
+
+type LoginRequest struct {
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password" validate:"required"`
+}
+
+type LoginResponse struct {
+	Token string    `json:"token"`
+	User  *UserInfo `json:"user"`
+}
+
+type UserInfo struct {
+	ID           int64  `json:"id"`
+	Email        string `json:"email"`
+	FullName     string `json:"full_name"`
+	Role         string `json:"role"`
+	DepartmentID *int64 `json:"department_id,omitempty"`
+	SectionID    *int64 `json:"section_id,omitempty"`
+	Year         *int32 `json:"year,omitempty"`
+}
+
+type RegisterRequest struct {
+	Email        string `json:"email" validate:"required,email"`
+	Password     string `json:"password" validate:"required,min=6"`
+	FullName     string `json:"full_name" validate:"required"`
+	Role         string `json:"role" validate:"required,oneof=student teacher admin"`
+	DepartmentID *int64 `json:"department_id,omitempty"`
+	SectionID    *int64 `json:"section_id,omitempty"`
+	Year         *int32 `json:"year,omitempty"`
+}
+
+func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	var req LoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Get user by email
+	user, err := h.repo.GetQueries().GetUserByEmail(r.Context(), req.Email)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "Invalid credentials")
+		return
+	}
+
+	// Check password
+	if err := auth.CheckPassword(user.PasswordHash, req.Password); err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "Invalid credentials")
+		return
+	}
+
+	// Generate JWT token
+	var departmentID, sectionID *int64
+	var year *int32
+
+	if user.DepartmentID.Valid {
+		departmentID = &user.DepartmentID.Int64
+	}
+	if user.SectionID.Valid {
+		sectionID = &user.SectionID.Int64
+	}
+	if user.Year.Valid {
+		year = &user.Year.Int32
+	}
+
+	var token string
+	
+	if h.pasetoManager != nil {
+		token, err = h.pasetoManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
+	} else {
+		token, err = h.jwtManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
+	}
+	
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
+		return
+	}
+
+	response := LoginResponse{
+		Token: token,
+		User: &UserInfo{
+			ID:           user.ID,
+			Email:        user.Email,
+			FullName:     user.FullName,
+			Role:         user.Role,
+			DepartmentID: departmentID,
+			SectionID:    sectionID,
+			Year:         year,
+		},
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var req RegisterRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Hash password
+	hashedPassword, err := auth.HashPassword(req.Password)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to hash password")
+		return
+	}
+
+	// Create user
+	params := db.CreateUserParams{
+		Email:        req.Email,
+		PasswordHash: hashedPassword,
+		FullName:     req.FullName,
+		Role:         req.Role,
+		DepartmentID: pgtype.Int8{Int64: *req.DepartmentID, Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.Int8{Int64: *req.SectionID, Valid: req.SectionID != nil},
+		Year:         pgtype.Int4{Int32: *req.Year, Valid: req.Year != nil},
+	}
+
+	user, err := h.repo.GetQueries().CreateUser(r.Context(), params)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusConflict, "User already exists or invalid data")
+		return
+	}
+
+	// Generate JWT token
+	var departmentID, sectionID *int64
+	var year *int32
+
+	if user.DepartmentID.Valid {
+		departmentID = &user.DepartmentID.Int64
+	}
+	if user.SectionID.Valid {
+		sectionID = &user.SectionID.Int64
+	}
+	if user.Year.Valid {
+		year = &user.Year.Int32
+	}
+
+	var token string
+	
+	if h.pasetoManager != nil {
+		token, err = h.pasetoManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
+	} else {
+		token, err = h.jwtManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
+	}
+	
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
+		return
+	}
+
+	response := LoginResponse{
+		Token: token,
+		User: &UserInfo{
+			ID:           user.ID,
+			Email:        user.Email,
+			FullName:     user.FullName,
+			Role:         user.Role,
+			DepartmentID: departmentID,
+			SectionID:    sectionID,
+			Year:         year,
+		},
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	user, err := h.repo.GetQueries().GetUser(r.Context(), userID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusNotFound, "User not found")
+		return
+	}
+
+	var departmentID, sectionID *int64
+	var year *int32
+
+	if user.DepartmentID.Valid {
+		departmentID = &user.DepartmentID.Int64
+	}
+	if user.SectionID.Valid {
+		sectionID = &user.SectionID.Int64
+	}
+	if user.Year.Valid {
+		year = &user.Year.Int32
+	}
+
+	userInfo := UserInfo{
+		ID:           user.ID,
+		Email:        user.Email,
+		FullName:     user.FullName,
+		Role:         user.Role,
+		DepartmentID: departmentID,
+		SectionID:    sectionID,
+		Year:         year,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(userInfo)
+}

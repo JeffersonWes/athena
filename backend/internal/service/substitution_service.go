@@ -1,0 +1,196 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/repository"
+)
+
+type SubstitutionService struct {
+	repo *repository.Repository
+	nats *nats.Conn
+}
+
+type SubstitutionEvent struct {
+	Type         string    `json:"type"`
+	SubstitutionID int64   `json:"substitution_id"`
+	SectionID    int64     `json:"section_id"`
+	DayOrderID   int32     `json:"day_order_id"`
+	PeriodNumber int32     `json:"period_number"`
+	SubjectName  string    `json:"subject_name"`
+	AbsentTeacher string   `json:"absent_teacher"`
+	SubstituteTeacher string `json:"substitute_teacher"`
+	Timestamp    time.Time `json:"timestamp"`
+}
+
+func NewSubstitutionService(repo *repository.Repository, natsConn *nats.Conn) *SubstitutionService {
+	return &SubstitutionService{
+		repo: repo,
+		nats: natsConn,
+	}
+}
+
+// CreateSubstitutionWithNotification creates a substitution and publishes notification
+func (s *SubstitutionService) CreateSubstitutionWithNotification(ctx context.Context, params db.CreateSubstitutionParams) (db.Substitution, error) {
+	var substitution db.Substitution
+	var period db.Period
+	var subject db.Subject
+	var absentTeacher, substituteTeacher db.User
+
+	err := s.repo.WithTx(ctx, func(qtx *db.Queries) error {
+		// Get period with lock to prevent race conditions
+		var err error
+		period, err = qtx.GetPeriodForUpdate(ctx, params.PeriodID)
+		if err != nil {
+			return fmt.Errorf("failed to get period: %w", err)
+		}
+
+		// Create substitution
+		substitution, err = qtx.CreateSubstitution(ctx, params)
+		if err != nil {
+			return fmt.Errorf("failed to create substitution: %w", err)
+		}
+
+		// Get related data for notification
+		subject, err = qtx.GetSubject(ctx, period.SubjectID)
+		if err != nil {
+			return fmt.Errorf("failed to get subject: %w", err)
+		}
+
+		absentTeacher, err = qtx.GetUser(ctx, params.AbsentTeacherID)
+		if err != nil {
+			return fmt.Errorf("failed to get absent teacher: %w", err)
+		}
+
+		substituteTeacher, err = qtx.GetUser(ctx, params.SubstituteTeacherID)
+		if err != nil {
+			return fmt.Errorf("failed to get substitute teacher: %w", err)
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return db.Substitution{}, err
+	}
+
+	// Publish notification after successful transaction
+	event := SubstitutionEvent{
+		Type:              "substitution.created",
+		SubstitutionID:    substitution.ID,
+		SectionID:         period.SectionID,
+		DayOrderID:        period.DayOrderID,
+		PeriodNumber:      period.PeriodNumber,
+		SubjectName:       subject.Name,
+		AbsentTeacher:     absentTeacher.FullName,
+		SubstituteTeacher: substituteTeacher.FullName,
+		Timestamp:         time.Now(),
+	}
+
+	if err := s.publishEvent(event); err != nil {
+		log.Printf("Failed to publish substitution event: %v", err)
+		// Don't fail the operation if notification fails
+	}
+
+	return substitution, nil
+}
+
+// UpdateSubstitutionWithNotification updates a substitution and publishes notification
+func (s *SubstitutionService) UpdateSubstitutionWithNotification(ctx context.Context, params db.UpdateSubstitutionParams) (db.Substitution, error) {
+	var substitution db.Substitution
+	var period db.Period
+	var subject db.Subject
+	var absentTeacher, substituteTeacher db.User
+
+	err := s.repo.WithTx(ctx, func(qtx *db.Queries) error {
+		// Get period with lock to prevent race conditions
+		var err error
+		period, err = qtx.GetPeriodForUpdate(ctx, params.PeriodID)
+		if err != nil {
+			return fmt.Errorf("failed to get period: %w", err)
+		}
+
+		// Get existing substitution for lock
+		_, err = qtx.GetSubstitutionForUpdate(ctx, params.ID)
+		if err != nil {
+			return fmt.Errorf("failed to get substitution: %w", err)
+		}
+
+		// Update substitution
+		substitution, err = qtx.UpdateSubstitution(ctx, params)
+		if err != nil {
+			return fmt.Errorf("failed to update substitution: %w", err)
+		}
+
+		// Get related data for notification
+		subject, err = qtx.GetSubject(ctx, period.SubjectID)
+		if err != nil {
+			return fmt.Errorf("failed to get subject: %w", err)
+		}
+
+		absentTeacher, err = qtx.GetUser(ctx, params.AbsentTeacherID)
+		if err != nil {
+			return fmt.Errorf("failed to get absent teacher: %w", err)
+		}
+
+		substituteTeacher, err = qtx.GetUser(ctx, params.SubstituteTeacherID)
+		if err != nil {
+			return fmt.Errorf("failed to get substitute teacher: %w", err)
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return db.Substitution{}, err
+	}
+
+	// Publish notification after successful transaction
+	event := SubstitutionEvent{
+		Type:              "substitution.updated",
+		SubstitutionID:    substitution.ID,
+		SectionID:         period.SectionID,
+		DayOrderID:        period.DayOrderID,
+		PeriodNumber:      period.PeriodNumber,
+		SubjectName:       subject.Name,
+		AbsentTeacher:     absentTeacher.FullName,
+		SubstituteTeacher: substituteTeacher.FullName,
+		Timestamp:         time.Now(),
+	}
+
+	if err := s.publishEvent(event); err != nil {
+		log.Printf("Failed to publish substitution event: %v", err)
+	}
+
+	return substitution, nil
+}
+
+func (s *SubstitutionService) publishEvent(event SubstitutionEvent) error {
+	if s.nats == nil {
+		return fmt.Errorf("NATS connection not available")
+	}
+
+	data, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal event: %w", err)
+	}
+
+	subject := fmt.Sprintf("acadsync.substitution.%s", event.Type)
+	return s.nats.Publish(subject, data)
+}
+
+// GetActiveSubstitutionsBySectionAndDay gets active substitutions for a section and day
+func (s *SubstitutionService) GetActiveSubstitutionsBySectionAndDay(ctx context.Context, sectionID int64, dayOrderID int32) ([]db.GetActiveSubstitutionsBySectionAndDayRow, error) {
+	params := db.GetActiveSubstitutionsBySectionAndDayParams{
+		SectionID:  sectionID,
+		DayOrderID: dayOrderID,
+	}
+	
+	return s.repo.GetQueries().GetActiveSubstitutionsBySectionAndDay(ctx, params)
+}
