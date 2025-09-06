@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/pratikab/athena/backend/db/sqlc"
+	db "github.com/pratikab/athena/backend/db/sqlc"
 )
 
 type Repository struct {

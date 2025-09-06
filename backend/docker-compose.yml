@@ -102,6 +102,8 @@ services:
       - MINIO_SECRET_KEY=minioadmin123
       - MINIO_BUCKET=acadsync-documents
       - JWT_SECRET=your-super-secret-jwt-key-change-in-production
+      - PASETO_ACCESS_TOKEN_EXPIRATION=15m
+      - PASETO_REFRESH_TOKEN_EXPIRATION=7d
       - PORT=8080
     ports:
       - "8080:8080"

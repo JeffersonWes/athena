@@ -14,8 +14,6 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/go-redis/redis/v8"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/nats-io/nats.go"
 	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/config"
@@ -66,13 +64,10 @@ func main() {
 		log.Println("Successfully connected to NATS")
 	}
 
-	// Initialize MinIO client (TODO: implement file upload handlers)
-	_, err = minio.New(cfg.MinIOEndpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(cfg.MinIOAccessKey, cfg.MinIOSecretKey, ""),
-		Secure: cfg.MinIOUseSSL,
-	})
+	// Initialize file service
+	fileService, err := service.NewFileService(cfg.MinIOEndpoint, cfg.MinIOAccessKey, cfg.MinIOSecretKey, cfg.MinIOBucket, cfg.MinIOUseSSL)
 	if err != nil {
-		log.Fatal("Failed to initialize MinIO client:", err)
+		log.Fatal("Failed to initialize file service:", err)
 	} else {
 		log.Println("Successfully connected to MinIO")
 	}
@@ -81,7 +76,7 @@ func main() {
 	jwtManager := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTExpiration)
 	
 	// Initialize Paseto manager
-	pasetoManager := auth.NewPasetoManager(cfg.JWTSecret, cfg.JWTExpiration)
+	pasetoManager := auth.NewPasetoManager(cfg.JWTSecret, cfg.PasetoAccessTokenExpiration, cfg.PasetoRefreshTokenExpiration)
 
 	// Initialize rate limiter
 	var rateLimiter *custommiddleware.RateLimiter
@@ -89,8 +84,9 @@ func main() {
 		rateLimiter = custommiddleware.NewRateLimiter(redisClient, cfg.RateLimitRequests, cfg.RateLimitWindow)
 	}
 
-	// Initialize repository and services
+	// Initialize services
 	repo := repository.NewRepository(dbPool)
+	wsService := service.NewWebSocketService(natsConn)
 	substitutionService := service.NewSubstitutionService(repo, natsConn)
 	onDutyService := service.NewOnDutyService(repo)
 
@@ -99,9 +95,11 @@ func main() {
 	userHandler := handlers.NewUserHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
+	fileHandler := handlers.NewFileHandler(fileService)
+	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, substitutionHandler, onDutyHandler, jwtManager, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -138,6 +136,8 @@ func setupRouter(
 	userHandler *handlers.UserHandler,
 	substitutionHandler *handlers.SubstitutionHandler,
 	onDutyHandler *handlers.OnDutyHandler,
+	fileHandler *handlers.FileHandler,
+	wsHandler *handlers.WebSocketHandler,
 	jwtManager *auth.JWTManager,
 	pasetoManager *auth.PasetoManager,
 	rateLimiter *custommiddleware.RateLimiter,
@@ -167,6 +167,13 @@ func setupRouter(
 	r.Route("/api/v1/auth", func(r chi.Router) {
 		r.Post("/login", authHandler.Login)
 		r.Post("/register", authHandler.Register)
+		r.Post("/refresh", authHandler.RefreshToken)
+	})
+
+	// WebSocket endpoint (requires authentication)
+	r.Route("/ws", func(r chi.Router) {
+		r.Use(custommiddleware.PasetoAuth(pasetoManager))
+		r.Get("/", wsHandler.HandleWebSocket)
 	})
 
 	// Protected routes (authentication required)
@@ -205,6 +212,17 @@ func setupRouter(
 			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/hod", onDutyHandler.ApproveByHOD)
 			r.With(custommiddleware.RequireTeacher()).Put("/{id}/reject", onDutyHandler.RejectRequest)
 		})
+
+		// File upload routes
+		r.Route("/files", func(r chi.Router) {
+			r.Post("/upload-url", fileHandler.GenerateUploadURL)
+			r.Get("/download/{fileKey}", fileHandler.GenerateDownloadURL)
+			r.Get("/", fileHandler.ListUserFiles)
+			r.Delete("/{fileKey}", fileHandler.DeleteFile)
+		})
+
+		// WebSocket stats (admin only)
+		r.With(custommiddleware.RequireAdmin()).Get("/ws/stats", wsHandler.GetStats)
 	})
 
 	return r

@@ -1,0 +1,138 @@
+version: '3.8'
+
+services:
+  postgres-test:
+    image: postgres:17-alpine
+    container_name: acadsync_postgres_test
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: acadsync_test
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    networks:
+      - acadsync_test_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U root -d acadsync_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: acadsync_redis_test
+    ports:
+      - "6380:6379"
+    networks:
+      - acadsync_test_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  nats-test:
+    image: nats:2.10-alpine
+    container_name: acadsync_nats_test
+    ports:
+      - "4223:4222"
+      - "8223:8222"
+    command: ["--jetstream", "--http_port", "8222"]
+    networks:
+      - acadsync_test_network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  minio-test:
+    image: minio/minio:latest
+    container_name: acadsync_minio_test
+    environment:
+      MINIO_ROOT_USER: testuser
+      MINIO_ROOT_PASSWORD: testpass123
+    ports:
+      - "9001:9000"
+      - "9002:9001"
+    volumes:
+      - minio_test_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - acadsync_test_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  minio-test-setup:
+    image: minio/mc:latest
+    container_name: acadsync_minio_test_setup
+    depends_on:
+      minio-test:
+        condition: service_healthy
+    networks:
+      - acadsync_test_network
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set testminio http://minio-test:9000 testuser testpass123;
+      mc mb testminio/test-documents --ignore-existing;
+      mc policy set public testminio/test-documents;
+      echo 'Test MinIO bucket setup complete';
+      "
+
+  # Integration test runner
+  integration-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: acadsync_integration_tests
+    environment:
+      - DATABASE_URL=postgresql://root:secret@postgres-test:5432/acadsync_test?sslmode=disable
+      - REDIS_URL=redis://redis-test:6379
+      - NATS_URL=nats://nats-test:4222
+      - MINIO_ENDPOINT=minio-test:9000
+      - MINIO_ACCESS_KEY=testuser
+      - MINIO_SECRET_KEY=testpass123
+      - MINIO_BUCKET=test-documents
+      - JWT_SECRET=test-secret-key
+      - PASETO_ACCESS_TOKEN_EXPIRATION=5m
+      - PASETO_REFRESH_TOKEN_EXPIRATION=1h
+      - PORT=8080
+      - TEST_MODE=true
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      nats-test:
+        condition: service_healthy
+      minio-test:
+        condition: service_healthy
+      minio-test-setup:
+        condition: service_completed_successfully
+    networks:
+      - acadsync_test_network
+    command: >
+      /bin/sh -c "
+      echo 'Running database migrations...';
+      migrate -path db/migration -database 'postgresql://root:secret@postgres-test:5432/acadsync_test?sslmode=disable' up;
+      echo 'Running integration tests...';
+      go test -v -tags=integration ./tests/integration/...;
+      echo 'Running concurrent tests...';
+      go test -race -v ./internal/service -run TestConcurrent;
+      echo 'Running WebSocket tests...';
+      go test -v ./internal/service -run TestWebSocket;
+      echo 'All tests completed!';
+      "
+
+volumes:
+  postgres_test_data:
+  minio_test_data:
+
+networks:
+  acadsync_test_network:
+    driver: bridge

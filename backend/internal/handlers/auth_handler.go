@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/pratikab/athena/backend/db/sqlc"
+	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/repository"
 )
@@ -37,8 +37,17 @@ type LoginRequest struct {
 }
 
 type LoginResponse struct {
-	Token string    `json:"token"`
-	User  *UserInfo `json:"user"`
+	Token        string    `json:"token"`
+	RefreshToken string    `json:"refresh_token,omitempty"`
+	User         *UserInfo `json:"user"`
+}
+
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token" validate:"required"`
+}
+
+type RefreshTokenResponse struct {
+	AccessToken string `json:"access_token"`
 }
 
 type UserInfo struct {
@@ -81,7 +90,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate JWT token
+	// Generate tokens
 	var departmentID, sectionID *int64
 	var year *int32
 
@@ -96,20 +105,29 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var token string
-	
+	var refreshToken string
+
 	if h.pasetoManager != nil {
-		token, err = h.pasetoManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
+		// Generate token pair for Paseto
+		tokenPair, err := h.pasetoManager.GenerateTokenPair(user.ID, user.Email, user.Role, departmentID, sectionID)
+		if err != nil {
+			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate tokens")
+			return
+		}
+		token = tokenPair.AccessToken
+		refreshToken = tokenPair.RefreshToken
 	} else {
+		// Fallback to JWT
 		token, err = h.jwtManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
-	}
-	
-	if err != nil {
-		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
-		return
+		if err != nil {
+			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
+			return
+		}
 	}
 
 	response := LoginResponse{
-		Token: token,
+		Token:        token,
+		RefreshToken: refreshToken,
 		User: &UserInfo{
 			ID:           user.ID,
 			Email:        user.Email,
@@ -119,6 +137,35 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			SectionID:    sectionID,
 			Year:         year,
 		},
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
+}
+
+// RefreshToken generates a new access token using a valid refresh token
+func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
+	var req RefreshTokenRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if h.pasetoManager == nil {
+		auth.WriteErrorResponse(w, http.StatusNotImplemented, "Refresh tokens not supported with JWT")
+		return
+	}
+
+	// Generate new access token using refresh token
+	newAccessToken, err := h.pasetoManager.RefreshAccessToken(req.RefreshToken)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "Invalid refresh token")
+		return
+	}
+
+	response := RefreshTokenResponse{
+		AccessToken: newAccessToken,
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -146,9 +193,20 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		PasswordHash: hashedPassword,
 		FullName:     req.FullName,
 		Role:         req.Role,
-		DepartmentID: pgtype.Int8{Int64: *req.DepartmentID, Valid: req.DepartmentID != nil},
-		SectionID:    pgtype.Int8{Int64: *req.SectionID, Valid: req.SectionID != nil},
-		Year:         pgtype.Int4{Int32: *req.Year, Valid: req.Year != nil},
+		DepartmentID: pgtype.Int8{Int64: 0, Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.Int8{Int64: 0, Valid: req.SectionID != nil},
+		Year:         pgtype.Int4{Int32: 0, Valid: req.Year != nil},
+	}
+
+	// Set actual values if pointers are not nil
+	if req.DepartmentID != nil {
+		params.DepartmentID.Int64 = *req.DepartmentID
+	}
+	if req.SectionID != nil {
+		params.SectionID.Int64 = *req.SectionID
+	}
+	if req.Year != nil {
+		params.Year.Int32 = *req.Year
 	}
 
 	user, err := h.repo.GetQueries().CreateUser(r.Context(), params)
@@ -172,13 +230,13 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var token string
-	
+
 	if h.pasetoManager != nil {
 		token, err = h.pasetoManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
 	} else {
 		token, err = h.jwtManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
 	}
-	
+
 	if err != nil {
 		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
 		return

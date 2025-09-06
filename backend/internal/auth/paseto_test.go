@@ -9,7 +9,7 @@ import (
 
 func TestPasetoManager_GenerateAndValidateToken(t *testing.T) {
 	// Setup
-	manager := NewPasetoManager("test-secret-key", time.Hour)
+	manager := NewPasetoManager("test-secret-key", time.Hour, 24*time.Hour)
 	
 	userID := int64(123)
 	email := "test@example.com"
@@ -39,7 +39,7 @@ func TestPasetoManager_GenerateAndValidateToken(t *testing.T) {
 
 func TestPasetoManager_GenerateTokenWithoutOptionalFields(t *testing.T) {
 	// Setup
-	manager := NewPasetoManager("test-secret-key", time.Hour)
+	manager := NewPasetoManager("test-secret-key", time.Hour, 24*time.Hour)
 	
 	userID := int64(123)
 	email := "test@example.com"
@@ -65,7 +65,7 @@ func TestPasetoManager_GenerateTokenWithoutOptionalFields(t *testing.T) {
 
 func TestPasetoManager_ValidateInvalidToken(t *testing.T) {
 	// Setup
-	manager := NewPasetoManager("test-secret-key", time.Hour)
+	manager := NewPasetoManager("test-secret-key", time.Hour, 24*time.Hour)
 	
 	// Test with invalid token
 	claims, err := manager.ValidateToken("invalid-token")
@@ -76,8 +76,8 @@ func TestPasetoManager_ValidateInvalidToken(t *testing.T) {
 
 func TestPasetoManager_ValidateTokenWithDifferentKey(t *testing.T) {
 	// Setup
-	manager1 := NewPasetoManager("secret-key-1", time.Hour)
-	manager2 := NewPasetoManager("secret-key-2", time.Hour)
+	manager1 := NewPasetoManager("secret-key-1", time.Hour, 24*time.Hour)
+	manager2 := NewPasetoManager("secret-key-2", time.Hour, 24*time.Hour)
 	
 	// Generate token with first manager
 	token, err := manager1.GenerateToken(123, "test@example.com", "student", nil, nil)
@@ -90,7 +90,7 @@ func TestPasetoManager_ValidateTokenWithDifferentKey(t *testing.T) {
 }
 
 func TestPasetoManager_ExtractTokenFromHeader(t *testing.T) {
-	manager := NewPasetoManager("test-secret-key", time.Hour)
+	manager := NewPasetoManager("test-secret-key", time.Hour, 24*time.Hour)
 	
 	tests := []struct {
 		name        string
@@ -210,7 +210,7 @@ func TestParseIDFromURLPaseto(t *testing.T) {
 
 func TestPasetoManager_TokenExpiration(t *testing.T) {
 	// Setup with very short expiration for testing
-	manager := NewPasetoManager("test-secret-key", time.Millisecond*100)
+	manager := NewPasetoManager("test-secret-key", time.Millisecond*100, time.Hour)
 	
 	// Generate token
 	token, err := manager.GenerateToken(123, "test@example.com", "student", nil, nil)

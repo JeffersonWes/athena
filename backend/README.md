@@ -4,16 +4,47 @@ A comprehensive academic management system backend built with Go, designed for F
 
 ## 🚀 Features
 
-- **🔐 Paseto Authentication**: Secure token-based authentication with Platform-Agnostic Security Tokens
-- **👥 User Management**: Role-based access control (students, teachers, admins) with department/section assignments
-- **📅 Timetable Management**: 5 day orders with 8 periods each, predefined teacher allocations
-- **🔄 Teacher Substitution**: Real-time substitution updates with NATS notifications
-- **📝 On Duty Applications**: Student applications with tutor → HoD approval flow and daily limits
-- **🏖️ Leave Applications**: Student leave requests with tutor approval
-- **⚡ Real-time Notifications**: NATS-powered event system for instant updates
-- **🛡️ Rate Limiting**: Redis-based rate limiting for API protection
-- **📁 File Storage**: MinIO integration for document uploads
-- **☁️ Cloud Ready**: Prepared for Google Cloud Platform deployment
+### Core Authentication & Security
+- **🔐 Paseto v4 Authentication**: Secure token-based authentication with short-lived access tokens (15min) and long-lived refresh tokens (7 days)
+- **🔄 Token Refresh Flow**: Automatic token refresh mechanism for seamless user experience
+- **👥 Role-Based Access Control**: Multi-level authorization (Student, Teacher, Admin, HoD)
+- **🛡️ Rate Limiting**: Redis-based rate limiting with configurable limits per endpoint
+
+### Real-time Communication
+- **🔌 WebSocket Support**: Real-time bidirectional communication for Flutter clients
+- **📡 NATS Messaging**: Pub/sub messaging system for scalable notifications
+- **🔔 Live Notifications**: Instant updates for substitutions, approvals, and announcements
+- **📊 Connection Monitoring**: WebSocket connection statistics and health monitoring
+
+### File Management
+- **📁 Pre-signed URL Uploads**: Direct Flutter-to-MinIO uploads without backend bottleneck
+- **✅ File Validation**: Comprehensive validation (size, type, MIME type, virus scanning ready)
+- **🗂️ Organized Storage**: Category-based file organization (on_duty, substitution, profile, documents)
+- **🔒 Secure Access**: User-based file access control with download URL generation
+
+### Performance & Caching
+- **⚡ Redis Caching**: Smart caching for day orders, schedules, and user sessions
+- **🏃 Concurrent Safety**: SELECT FOR UPDATE implementation for race condition prevention
+- **📈 Performance Monitoring**: Built-in benchmarking and performance tests
+- **🔄 Cache Invalidation**: Intelligent cache management with TTL and manual invalidation
+
+### Academic Management
+- **📚 Substitution Management**: Teachers can create and manage class substitutions
+- **📝 On-Duty Requests**: Student requests with multi-level approval workflow (Tutor → HoD)
+- **📅 Schedule Caching**: 24-hour caching for timetable and day order queries
+- **🎯 Section-based Operations**: Department and section-specific functionality
+
+### Development & Testing
+- **🧪 Comprehensive Testing**: Unit tests, integration tests, concurrent tests, and benchmarks
+- **🐳 Docker Integration**: Full containerization with docker-compose for development and testing
+- **📊 Code Coverage**: Detailed test coverage reporting with HTML output
+- **🔍 Race Condition Testing**: Specialized tests for concurrent operations
+
+### Infrastructure
+- **🗄️ PostgreSQL**: Robust database with SQLC for type-safe queries
+- **📦 MinIO**: S3-compatible object storage for file management
+- **🚀 Health Checks**: Comprehensive health monitoring for all services
+- **📋 Logging**: Structured logging with request tracing
 
 ## 🏗️ Architecture
 
@@ -115,30 +146,228 @@ PORT=8080
 
 ## 🔗 API Endpoints
 
-### 🔐 Authentication (Public)
-- `POST /api/v1/auth/login` - User login with Paseto token
+### 🔐 Authentication & Security
 - `POST /api/v1/auth/register` - User registration
-- `GET /health` - Health check endpoint
+- `POST /api/v1/auth/login` - User login (returns access + refresh tokens)
+- `POST /api/v1/auth/refresh` - Refresh access token using refresh token
+- `GET /api/v1/auth/me` - Get current user profile
 
-### 👤 User Profile (Protected)
-- `GET /api/v1/me` - Get current user profile
+### File Management
+- `POST /api/v1/files/upload-url` - Generate pre-signed upload URL
+- `POST /api/v1/files/download-url` - Generate pre-signed download URL
+- `GET /api/v1/files` - List user's files
+- `DELETE /api/v1/files/{filename}` - Delete user's file
 
-### 👥 User Management (Admin Only)
-- `POST /api/v1/users` - Create user
-- `GET /api/v1/users/{id}` - Get user by ID
-- `GET /api/v1/users` - List users (with pagination)
-- `PUT /api/v1/users/{id}` - Update user
-- `DELETE /api/v1/users/{id}` - Delete user
+### Real-time Communication
+- `GET /ws` - WebSocket connection endpoint (requires authentication)
+- `GET /ws/stats` - WebSocket connection statistics (Admin only)
 
-### 🔄 Substitutions (Teacher/Admin)
-- `POST /api/v1/substitutions` - Create substitution
-- `GET /api/v1/substitutions/active/{section_id}/{day_order_id}` - Get active substitutions
+### Substitutions
+- `GET /api/v1/substitutions` - List substitutions (with filters)
+- `POST /api/v1/substitutions` - Create substitution (Teachers only)
+- `GET /api/v1/substitutions/{id}` - Get substitution details
+- `PUT /api/v1/substitutions/{id}` - Update substitution (Creator only)
+- `DELETE /api/v1/substitutions/{id}` - Delete substitution (Creator only)
 
-### 📝 On-Duty Requests (All Users)
-- `POST /api/v1/on-duty` - Create on-duty request (Students)
-- `PUT /api/v1/on-duty/{id}/approve/tutor` - Tutor approval (Teachers)
-- `PUT /api/v1/on-duty/{id}/approve/hod` - HoD approval (Teachers)
-- `PUT /api/v1/on-duty/{id}/reject` - Reject request (Teachers)
+### On-Duty Requests
+- `GET /api/v1/on-duty` - List on-duty requests
+- `POST /api/v1/on-duty` - Create on-duty request (Students only)
+- `GET /api/v1/on-duty/{id}` - Get on-duty request details
+- `PUT /api/v1/on-duty/{id}/approve` - Approve request (Tutors/HoDs only)
+- `PUT /api/v1/on-duty/{id}/reject` - Reject request (Tutors/HoDs only)
+
+### Schedules
+- `GET /api/v1/schedules` - Get schedule by day order and section (cached)
+
+### Health & Monitoring
+- `GET /health` - Basic health check
+- `GET /health/detailed` - Detailed health status
+
+## 🔐 Authentication Flow
+
+### Paseto Token System
+The backend uses Paseto v4 symmetric encryption with a dual-token system:
+
+#### Token Types
+- **Access Token**: Short-lived (15 minutes) for API access
+- **Refresh Token**: Long-lived (7 days) for token renewal
+
+#### Authentication Flow
+1. **Login**: User provides credentials
+2. **Token Generation**: Server returns both access and refresh tokens
+3. **API Access**: Use access token in `Authorization: Bearer <token>` header
+4. **Token Refresh**: When access token expires, use refresh token to get new access token
+5. **Logout**: Client discards tokens (server-side logout optional)
+
+#### Example Login Response
+```json
+{
+  "user": {
+    "id": 1,
+    "email": "student@example.com",
+    "role": "student"
+  },
+  "access_token": "v4.local.xxx...",
+  "refresh_token": "v4.local.yyy...",
+  "expires_at": "2024-01-01T12:15:00Z"
+}
+```
+
+#### Token Refresh Example
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d '{"refresh_token": "v4.local.yyy..."}'
+```
+
+## 📁 File Upload System
+
+### Pre-signed URL Architecture
+Files are uploaded directly from Flutter to MinIO using pre-signed URLs, bypassing the backend for better performance.
+
+#### Upload Flow
+1. **Request Upload URL**: Flutter app requests pre-signed URL from backend
+2. **File Validation**: Backend validates file type, size, and category
+3. **URL Generation**: Backend generates time-limited pre-signed URL
+4. **Direct Upload**: Flutter uploads directly to MinIO using the URL
+5. **Completion**: File is available for download via backend
+
+#### Supported Categories
+- `profile`: User profile pictures (5MB limit)
+- `on_duty`: On-duty request documents (10MB limit)
+- `substitution`: Substitution-related files (10MB limit)
+- `documents`: General documents (25MB limit)
+
+#### File Validation
+- **Size Limits**: Category-based size restrictions
+- **MIME Types**: Whitelist of allowed file types
+- **Extensions**: `.pdf`, `.jpg`, `.jpeg`, `.png`, `.doc`, `.docx`
+- **Virus Scanning**: Ready for integration (placeholder implemented)
+
+#### Example Upload Request
+```bash
+curl -X POST http://localhost:8080/api/v1/files/upload-url \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "filename": "document.pdf",
+    "category": "documents",
+    "content_type": "application/pdf"
+  }'
+```
+
+## 🔌 WebSocket Integration
+
+### Real-time Communication
+WebSocket connections provide bidirectional real-time communication between Flutter clients and the backend.
+
+#### Connection Setup
+1. **Authentication**: WebSocket requires valid Paseto token
+2. **Connection**: Client connects to `/ws` endpoint
+3. **Subscription**: Server automatically subscribes to user-specific NATS subjects
+4. **Message Handling**: Bidirectional message exchange
+
+#### Message Types
+- **Substitution Notifications**: New substitutions, updates, cancellations
+- **On-duty Updates**: Approval/rejection notifications
+- **Announcements**: Department or section-wide announcements
+- **System Messages**: Maintenance, updates, alerts
+
+#### Flutter WebSocket Example
+```dart
+final channel = WebSocketChannel.connect(
+  Uri.parse('ws://localhost:8080/ws'),
+  protocols: ['Bearer', accessToken],
+);
+
+// Listen for messages
+channel.stream.listen((message) {
+  final data = jsonDecode(message);
+  handleNotification(data);
+});
+
+// Send message
+channel.sink.add(jsonEncode({
+  'type': 'ping',
+  'timestamp': DateTime.now().toIso8601String(),
+}));
+```
+
+#### NATS Integration
+- **Subjects**: `user.{user_id}`, `section.{section_id}`, `department.{dept_id}`
+- **Message Broadcasting**: Targeted delivery based on user roles and sections
+- **Scalability**: Horizontal scaling with NATS clustering
+
+## ⚡ Caching Strategy
+
+### Redis Caching Implementation
+Strategic caching improves performance for frequently accessed data.
+
+#### Cache Categories
+1. **Schedule Cache**: Day order schedules (24-hour TTL)
+2. **User Sessions**: Authentication state (token TTL)
+3. **Substitution Cache**: Recent substitutions (1-hour TTL)
+4. **Rate Limiting**: Request counting and throttling
+
+#### Cache Keys
+- `schedule:{section_id}:{day_order_id}`: Timetable data
+- `user_session:{user_id}`: User session data
+- `substitutions:{section_id}`: Section substitutions
+- `rate_limit:{ip}:{endpoint}`: Rate limiting counters
+
+#### Cache Invalidation
+- **Manual**: Explicit cache clearing on data updates
+- **TTL**: Automatic expiration based on data sensitivity
+- **Event-driven**: NATS-triggered cache invalidation
+
+## 🧪 Testing Strategy
+
+### Test Categories
+
+#### Unit Tests
+```bash
+# Run all unit tests
+make test
+
+# Run with coverage
+make test-coverage
+
+# View coverage report
+make coverage-html
+```
+
+#### Concurrent Tests
+```bash
+# Test race conditions and SELECT FOR UPDATE
+make test-concurrent
+
+# Run with race detector
+go test -race ./internal/service -run TestConcurrent
+```
+
+#### Integration Tests
+```bash
+# Full integration test with Docker Compose
+make test-integration
+
+# Manual integration setup
+docker-compose -f docker-compose.test.yml up --build
+```
+
+#### Benchmark Tests
+```bash
+# Performance benchmarks
+make benchmark
+
+# Memory profiling
+go test -bench=. -memprofile=mem.prof ./internal/service
+```
+
+### Test Coverage
+- **Unit Tests**: Service layer, handlers, utilities
+- **Integration Tests**: Database operations, external services
+- **Concurrent Tests**: Race conditions, deadlock prevention
+- **WebSocket Tests**: Connection handling, message broadcasting
 
 ## Database Schema
 

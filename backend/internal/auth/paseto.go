@@ -12,8 +12,9 @@ import (
 )
 
 type PasetoManager struct {
-	symmetricKey paseto.V4SymmetricKey
-	duration     time.Duration
+	symmetricKey             paseto.V4SymmetricKey
+	accessTokenDuration      time.Duration
+	refreshTokenDuration     time.Duration
 }
 
 type PasetoClaims struct {
@@ -22,35 +23,66 @@ type PasetoClaims struct {
 	Role         string `json:"role"`
 	DepartmentID *int64 `json:"department_id,omitempty"`
 	SectionID    *int64 `json:"section_id,omitempty"`
+	TokenType    string `json:"token_type"` // "access" or "refresh"
 }
 
-func NewPasetoManager(secretKey string, duration time.Duration) *PasetoManager {
+type TokenPair struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+func NewPasetoManager(secretKey string, accessTokenDuration, refreshTokenDuration time.Duration) *PasetoManager {
 	// Create a symmetric key from the secret
 	key := paseto.NewV4SymmetricKey()
 	// In production, you should derive the key from your secret properly
 	// For now, we'll use the provided secret key approach
 	return &PasetoManager{
-		symmetricKey: key,
-		duration:     duration,
+		symmetricKey:         key,
+		accessTokenDuration:  accessTokenDuration,
+		refreshTokenDuration: refreshTokenDuration,
 	}
 }
 
+// GenerateTokenPair creates both access and refresh tokens
+func (p *PasetoManager) GenerateTokenPair(userID int64, email, role string, departmentID, sectionID *int64) (*TokenPair, error) {
+	accessToken, err := p.generateToken(userID, email, role, departmentID, sectionID, "access", p.accessTokenDuration)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate access token: %w", err)
+	}
+	
+	refreshToken, err := p.generateToken(userID, email, role, departmentID, sectionID, "refresh", p.refreshTokenDuration)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	}
+	
+	return &TokenPair{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+	}, nil
+}
+
+// GenerateToken creates a single token (for backward compatibility)
 func (p *PasetoManager) GenerateToken(userID int64, email, role string, departmentID, sectionID *int64) (string, error) {
+	return p.generateToken(userID, email, role, departmentID, sectionID, "access", p.accessTokenDuration)
+}
+
+func (p *PasetoManager) generateToken(userID int64, email, role string, departmentID, sectionID *int64, tokenType string, duration time.Duration) (string, error) {
 	token := paseto.NewToken()
 	
 	// Set standard claims
 	now := time.Now()
 	token.SetIssuedAt(now)
 	token.SetNotBefore(now)
-	token.SetExpiration(now.Add(p.duration))
+	token.SetExpiration(now.Add(duration))
 	token.SetIssuer("acadsync-backend")
 	token.SetAudience("acadsync-flutter")
 	
 	// Set custom claims using JSON approach since SetInt64 doesn't exist
 	claims := map[string]interface{}{
-		"user_id": userID,
-		"email":   email,
-		"role":    role,
+		"user_id":    userID,
+		"email":      email,
+		"role":       role,
+		"token_type": tokenType,
 	}
 	
 	if departmentID != nil {
@@ -117,6 +149,13 @@ func (p *PasetoManager) ValidateToken(tokenString string) (*PasetoClaims, error)
 		return nil, errors.New("missing or invalid role claim")
 	}
 	
+	// Extract token type
+	if tokenType, ok := claimsMap["token_type"].(string); ok {
+		claims.TokenType = tokenType
+	} else {
+		return nil, errors.New("missing or invalid token_type claim")
+	}
+	
 	// Optional claims
 	if departmentIDFloat, ok := claimsMap["department_id"].(float64); ok {
 		departmentID := int64(departmentIDFloat)
@@ -129,6 +168,21 @@ func (p *PasetoManager) ValidateToken(tokenString string) (*PasetoClaims, error)
 	}
 	
 	return claims, nil
+}
+
+// RefreshAccessToken generates a new access token using a valid refresh token
+func (p *PasetoManager) RefreshAccessToken(refreshToken string) (string, error) {
+	claims, err := p.ValidateToken(refreshToken)
+	if err != nil {
+		return "", fmt.Errorf("invalid refresh token: %w", err)
+	}
+	
+	if claims.TokenType != "refresh" {
+		return "", errors.New("token is not a refresh token")
+	}
+	
+	// Generate new access token with same claims
+	return p.generateToken(claims.UserID, claims.Email, claims.Role, claims.DepartmentID, claims.SectionID, "access", p.accessTokenDuration)
 }
 
 func (p *PasetoManager) ExtractTokenFromHeader(authHeader string) (string, error) {

@@ -30,6 +30,10 @@ type Config struct {
 	JWTSecret     string
 	JWTExpiration time.Duration
 
+	// Paseto Token Configuration
+	PasetoAccessTokenExpiration  time.Duration
+	PasetoRefreshTokenExpiration time.Duration
+
 	// Rate Limiting
 	RateLimitRequests int
 	RateLimitWindow   time.Duration
@@ -50,6 +54,9 @@ func Load() *Config {
 
 		JWTSecret:     getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
 		JWTExpiration: getDurationEnv("JWT_EXPIRATION", "24h"),
+
+		PasetoAccessTokenExpiration:  getDurationEnv("PASETO_ACCESS_TOKEN_EXPIRATION", "15m"),
+		PasetoRefreshTokenExpiration: getDurationEnv("PASETO_REFRESH_TOKEN_EXPIRATION", "7d"),
 
 		RateLimitRequests: getIntEnv("RATE_LIMIT_REQUESTS", 100),
 		RateLimitWindow:   getDurationEnv("RATE_LIMIT_WINDOW", "1h"),
