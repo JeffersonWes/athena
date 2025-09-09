@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countDayOrders = `-- name: CountDayOrders :one
@@ -21,13 +23,24 @@ func (q *Queries) CountDayOrders(ctx context.Context) (int64, error) {
 }
 
 const createDayOrder = `-- name: CreateDayOrder :one
-INSERT INTO day_orders (name) VALUES ($1) RETURNING id, name
+INSERT INTO day_orders (order_number, name) VALUES ($1, $2) RETURNING id, order_number, name, created_at, updated_at
 `
 
-func (q *Queries) CreateDayOrder(ctx context.Context, name string) (DayOrder, error) {
-	row := q.db.QueryRow(ctx, createDayOrder, name)
+type CreateDayOrderParams struct {
+	OrderNumber int32       `json:"order_number"`
+	Name        pgtype.Text `json:"name"`
+}
+
+func (q *Queries) CreateDayOrder(ctx context.Context, arg CreateDayOrderParams) (DayOrder, error) {
+	row := q.db.QueryRow(ctx, createDayOrder, arg.OrderNumber, arg.Name)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
@@ -41,30 +54,42 @@ func (q *Queries) DeleteDayOrder(ctx context.Context, id int32) error {
 }
 
 const getDayOrder = `-- name: GetDayOrder :one
-SELECT id, name FROM day_orders WHERE id = $1 LIMIT 1
+SELECT id, order_number, name, created_at, updated_at FROM day_orders WHERE id = $1 LIMIT 1
 `
 
 func (q *Queries) GetDayOrder(ctx context.Context, id int32) (DayOrder, error) {
 	row := q.db.QueryRow(ctx, getDayOrder, id)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
-const getDayOrderByName = `-- name: GetDayOrderByName :one
-SELECT id, name FROM day_orders WHERE name = $1 LIMIT 1
+const getDayOrderByOrderNumber = `-- name: GetDayOrderByOrderNumber :one
+SELECT id, order_number, name, created_at, updated_at FROM day_orders WHERE order_number = $1 LIMIT 1
 `
 
-func (q *Queries) GetDayOrderByName(ctx context.Context, name string) (DayOrder, error) {
-	row := q.db.QueryRow(ctx, getDayOrderByName, name)
+func (q *Queries) GetDayOrderByOrderNumber(ctx context.Context, orderNumber int32) (DayOrder, error) {
+	row := q.db.QueryRow(ctx, getDayOrderByOrderNumber, orderNumber)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
 const listDayOrders = `-- name: ListDayOrders :many
-SELECT id, name FROM day_orders
-ORDER BY id
+SELECT id, order_number, name, created_at, updated_at FROM day_orders
+ORDER BY order_number
 `
 
 func (q *Queries) ListDayOrders(ctx context.Context) ([]DayOrder, error) {
@@ -76,7 +101,13 @@ func (q *Queries) ListDayOrders(ctx context.Context) ([]DayOrder, error) {
 	items := []DayOrder{}
 	for rows.Next() {
 		var i DayOrder
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderNumber,
+			&i.Name,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -89,19 +120,26 @@ func (q *Queries) ListDayOrders(ctx context.Context) ([]DayOrder, error) {
 
 const updateDayOrder = `-- name: UpdateDayOrder :one
 UPDATE day_orders
-SET name = $2
+SET order_number = $2, name = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, name
+RETURNING id, order_number, name, created_at, updated_at
 `
 
 type UpdateDayOrderParams struct {
-	ID   int32  `json:"id"`
-	Name string `json:"name"`
+	ID          int32       `json:"id"`
+	OrderNumber int32       `json:"order_number"`
+	Name        pgtype.Text `json:"name"`
 }
 
 func (q *Queries) UpdateDayOrder(ctx context.Context, arg UpdateDayOrderParams) (DayOrder, error) {
-	row := q.db.QueryRow(ctx, updateDayOrder, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, updateDayOrder, arg.ID, arg.OrderNumber, arg.Name)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }

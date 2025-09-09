@@ -197,6 +197,128 @@ PORT=8080
 - `GET /health` - Basic health check
 - `GET /health/detailed` - Detailed health status
 
+### Day Orders
+
+#### Create Day Order (Admin Only)
+```bash
+POST /api/v1/day-orders
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+    "order_number": 1,
+    "name": "First Period Block"
+}
+```
+
+#### Get Day Order
+```bash
+GET /api/v1/day-orders/{id}
+Authorization: Bearer <token>
+```
+
+#### List Day Orders (Admin Only)
+```bash
+GET /api/v1/day-orders
+Authorization: Bearer <admin_token>
+```
+
+#### Update Day Order (Admin Only)
+```bash
+PUT /api/v1/day-orders/{id}
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+    "order_number": 2,
+    "name": "Second Period Block"
+}
+```
+
+#### Delete Day Order (Admin Only)
+```bash
+DELETE /api/v1/day-orders/{id}
+Authorization: Bearer <admin_token>
+```
+
+### Periods
+
+#### Create Period (Admin Only)
+```bash
+POST /api/v1/periods
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+    "section_id": 1,
+    "day_order_id": 1,
+    "period_number": 1,
+    "subject_id": 1,
+    "teacher_id": 1,
+    "start_time": "09:00:00",
+    "end_time": "09:50:00"
+}
+```
+
+#### Get Period
+```bash
+GET /api/v1/periods/{id}
+Authorization: Bearer <token>
+```
+
+#### List Periods (Admin Only)
+```bash
+GET /api/v1/periods?page=1&limit=10
+Authorization: Bearer <admin_token>
+```
+
+#### Update Period (Admin Only)
+```bash
+PUT /api/v1/periods/{id}
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+    "section_id": 1,
+    "day_order_id": 1,
+    "period_number": 2,
+    "subject_id": 2,
+    "teacher_id": 2,
+    "start_time": "10:00:00",
+    "end_time": "10:50:00"
+}
+```
+
+#### Delete Period (Admin Only)
+```bash
+DELETE /api/v1/periods/{id}
+Authorization: Bearer <admin_token>
+```
+
+#### Get Schedule by Section and Day Order
+```bash
+GET /api/v1/schedules/{section_id}/{day_order_id}
+Authorization: Bearer <token>
+```
+
+Response:
+```json
+[
+    {
+        "id": 1,
+        "section_id": 1,
+        "day_order_id": 1,
+        "period_number": 1,
+        "subject_id": 1,
+        "teacher_id": 1,
+        "start_time": "09:00:00",
+        "end_time": "09:50:00",
+        "created_at": "2024-01-15T10:00:00Z",
+        "updated_at": "2024-01-15T10:00:00Z"
+    }
+]
+```
+
 ## 🔐 Authentication Flow
 
 ### Paseto Token System
@@ -458,15 +580,79 @@ go test ./internal/service -v
 2. Write up and down migrations
 3. Run `make migrateup`
 
-## 📮 Postman Testing Guide
+## 🚀 Production Deployment
 
-### Step 1: Setup Postman Environment
+### Google Cloud Platform Setup
 
-Create a new environment in Postman with the following variables:
+1. **Create GCP Project**:
+   ```bash
+   gcloud projects create acadsync-backend
+   gcloud config set project acadsync-backend
+   ```
+
+2. **Enable Required APIs**:
+   ```bash
+   gcloud services enable cloudsql-admin.googleapis.com
+   gcloud services enable redis.googleapis.com
+   gcloud services enable run.googleapis.com
+   ```
+
+3. **Create Cloud SQL Instance**:
+   ```bash
+   gcloud sql instances create acadsync-db \
+     --database-version=POSTGRES_15 \
+     --tier=db-f1-micro \
+     --region=us-central1
+   ```
+
+4. **Create Database**:
+   ```bash
+   gcloud sql databases create acadsync --instance=acadsync-db
+   ```
+
+5. **Deploy to Cloud Run**:
+   ```bash
+   gcloud run deploy acadsync-backend \
+     --source . \
+     --platform managed \
+     --region us-central1 \
+     --allow-unauthenticated
+   ```
+
+### Environment Variables for Production
+
+Set these in your Cloud Run service:
+```env
+DATABASE_URL=postgresql://username:password@/acadsync?host=/cloudsql/project:region:instance
+JWT_SECRET=your-production-secret-key-256-bits
+REDIS_URL=redis://your-redis-instance:6379
+NATS_URL=nats://your-nats-cluster:4222
+```
+
+### Security Considerations
+
+- ✅ **Paseto Authentication**: Implemented with secure v4 tokens
+- ✅ **Password Hashing**: bcrypt with proper salt rounds
+- ✅ **Rate Limiting**: Redis-based protection against abuse
+- ✅ **CORS Configuration**: Proper cross-origin request handling
+- ✅ **Input Validation**: Comprehensive request validation
+- ✅ **SQL Injection Protection**: sqlc generates safe queries
+- ✅ **Role-based Access Control**: Middleware-enforced permissions
+- 🔄 **HTTPS Only**: Configure in production load balancer
+- 🔄 **Database Encryption**: Enable in Cloud SQL
+- 🔄 **Secrets Management**: Use Google Secret Manager
+
+## 📮 Complete API Testing Guide
+
+### Prerequisites
+Create a Postman environment with:
 - `base_url`: `http://localhost:8080`
-- `auth_token`: (will be set automatically after login)
+- `auth_token`: (will be set automatically)
+- `refresh_token`: (will be set automatically)
 
-### Step 2: Health Check
+---
+
+### Step 1: Health Check
 
 **GET** `{{base_url}}/health`
 
@@ -478,7 +664,9 @@ Expected Response:
 }
 ```
 
-### Step 3: User Registration
+---
+
+### Step 2: Admin Registration
 
 **POST** `{{base_url}}/api/v1/auth/register`
 
@@ -487,7 +675,7 @@ Headers:
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
   "email": "admin@acadsync.com",
@@ -500,40 +688,22 @@ Body (JSON):
 }
 ```
 
-Expected Response:
-```json
-{
-  "token": "v4.local.xxx...",
-  "user": {
-    "id": 1,
-    "email": "admin@acadsync.com",
-    "full_name": "Admin User",
-    "role": "admin",
-    "department_id": 1,
-    "section_id": null,
-    "year": null
-  }
-}
-```
-
-**Test Script** (add to Tests tab):
+**Test Script**:
 ```javascript
 if (pm.response.code === 201) {
     const response = pm.response.json();
-    pm.environment.set("auth_token", response.token);
+    pm.environment.set("auth_token", response.access_token);
+    pm.environment.set("refresh_token", response.refresh_token);
 }
 ```
 
-### Step 4: User Login
+---
+
+### Step 3: Admin Login & Token Testing
 
 **POST** `{{base_url}}/api/v1/auth/login`
 
-Headers:
-```
-Content-Type: application/json
-```
-
-Body (JSON):
+Body:
 ```json
 {
   "email": "admin@acadsync.com",
@@ -545,33 +715,26 @@ Body (JSON):
 ```javascript
 if (pm.response.code === 200) {
     const response = pm.response.json();
-    pm.environment.set("auth_token", response.token);
+    pm.environment.set("auth_token", response.access_token);
+    pm.environment.set("refresh_token", response.refresh_token);
+    console.log("Access token expires at:", response.expires_at);
 }
 ```
 
-### Step 5: Get Current User Profile
+---
 
-**GET** `{{base_url}}/api/v1/me`
+### Step 4: Get Current User Profile
+
+**GET** `{{base_url}}/api/v1/auth/me`
 
 Headers:
 ```
 Authorization: Bearer {{auth_token}}
 ```
 
-Expected Response:
-```json
-{
-  "id": 1,
-  "email": "admin@acadsync.com",
-  "full_name": "Admin User",
-  "role": "admin",
-  "department_id": 1,
-  "section_id": null,
-  "year": null
-}
-```
+---
 
-### Step 5.1: Create Department
+### Step 5: Create Department
 
 **POST** `{{base_url}}/api/v1/departments`
 
@@ -581,22 +744,24 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
   "name": "Computer Science"
 }
 ```
 
-Expected Response:
-```json
-{
-  "id": 1,
-  "name": "Computer Science"
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("department_id", response.id);
 }
 ```
 
-### Step 5.2: Create Section
+---
+
+### Step 6: Create Section
 
 **POST** `{{base_url}}/api/v1/sections`
 
@@ -606,26 +771,54 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
-  "department_id": 1,
+  "department_id": {{department_id}},
   "name": "CS-A",
   "year": 2024
 }
 ```
 
-Expected Response:
-```json
-{
-  "id": 1,
-  "department_id": 1,
-  "name": "CS-A",
-  "year": 2024
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("section_id", response.id);
 }
 ```
 
-### Step 6: Create a Student User
+---
+
+### Step 7: Create Day Orders
+
+**POST** `{{base_url}}/api/v1/day-orders`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "order_number": 1,
+  "name": "First Period Block"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("day_order_id", response.id);
+}
+```
+
+---
+
+### Step 8: Create Student User
 
 **POST** `{{base_url}}/api/v1/users`
 
@@ -635,20 +828,30 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
   "email": "student@acadsync.com",
   "password": "student123",
   "full_name": "John Doe",
   "role": "student",
-  "department_id": 1,
-  "section_id": 1,
+  "department_id": {{department_id}},
+  "section_id": {{section_id}},
   "year": 2024
 }
 ```
 
-### Step 7: Create a Teacher User
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("student_id", response.id);
+}
+```
+
+---
+
+### Step 9: Create Teacher User
 
 **POST** `{{base_url}}/api/v1/users`
 
@@ -658,20 +861,30 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
   "email": "teacher@acadsync.com",
   "password": "teacher123",
   "full_name": "Jane Smith",
   "role": "teacher",
-  "department_id": 1,
+  "department_id": {{department_id}},
   "section_id": null,
   "year": null
 }
 ```
 
-### Step 8: List All Users
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("teacher_id", response.id);
+}
+```
+
+---
+
+### Step 10: List All Users
 
 **GET** `{{base_url}}/api/v1/users`
 
@@ -680,9 +893,55 @@ Headers:
 Authorization: Bearer {{auth_token}}
 ```
 
-### Step 9: Create Substitution (Login as Teacher First)
+---
 
-First, login as teacher to get teacher token:
+### Step 11: Token Refresh Testing
+
+**POST** `{{base_url}}/api/v1/auth/refresh`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "refresh_token": "{{refresh_token}}"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    pm.environment.set("auth_token", response.access_token);
+    console.log("New access token expires at:", response.expires_at);
+}
+```
+
+---
+
+### Step 12: Test Token Expiry (Wait 15+ minutes)
+
+After waiting for access token to expire (15 minutes), try:
+
+**GET** `{{base_url}}/api/v1/auth/me`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+Expected: 401 Unauthorized
+
+Then use refresh token from Step 11 to get new access token.
+
+---
+
+### Step 13: Create Substitution (Login as Teacher)
+
+First login as teacher:
 
 **POST** `{{base_url}}/api/v1/auth/login`
 
@@ -704,29 +963,100 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
-  "section_id": 1,
-  "day_order_id": 1,
   "period_id": 1,
-  "original_teacher_id": 2,
-  "substitute_teacher_id": 3,
-  "reason": "Medical leave",
-  "date": "2024-01-15"
+  "absent_teacher_id": {{teacher_id}},
+  "substitute_teacher_id": {{teacher_id}},
+  "substitution_date": "2024-01-15"
 }
 ```
 
-### Step 10: Get Active Substitutions
+---
 
-**GET** `{{base_url}}/api/v1/substitutions/active/1/1`
+### Step 14: Get Active Substitutions
+
+**GET** `{{base_url}}/api/v1/substitutions/active/{{section_id}}/{{day_order_id}}`
 
 Headers:
 ```
 Authorization: Bearer {{auth_token}}
 ```
 
-### Step 11: Create On-Duty Request (Login as Student First)
+---
+
+### Step 15: File Upload Testing
+
+#### Step 15.1: Generate Upload URL
+
+**POST** `{{base_url}}/api/v1/files/upload-url`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "filename": "test-document.pdf",
+  "category": "documents",
+  "content_type": "application/pdf"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    pm.environment.set("file_key", response.file_key);
+    pm.environment.set("upload_url", response.upload_url);
+}
+```
+
+#### Step 15.2: Upload File to MinIO
+
+**PUT** `{{upload_url}}`
+
+Headers:
+```
+Content-Type: application/pdf
+```
+
+Body: Select "Binary" and upload a PDF file
+
+#### Step 15.3: Generate Download URL
+
+**GET** `{{base_url}}/api/v1/files/download/{{file_key}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+#### Step 15.4: List User Files
+
+**GET** `{{base_url}}/api/v1/files`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+#### Step 15.5: Delete File
+
+**DELETE** `{{base_url}}/api/v1/files/{{file_key}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 16: Create On-Duty Request (Login as Student)
 
 Login as student:
 
@@ -750,212 +1080,13 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
-```json
-{
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "https://example.com/medical-certificate.pdf",
-  "reason": "Medical appointment"
-}
-```
-
-### Step 12: Approve On-Duty Request (Login as Teacher)
-
-**PUT** `{{base_url}}/api/v1/on-duty/1/approve/tutor`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-### Step 13: Error Testing
-
-Test various error scenarios:
-
-1. **Unauthorized Access** (without token):
-   **GET** `{{base_url}}/api/v1/me`
-   Expected: 401 Unauthorized
-
-2. **Invalid Credentials**:
-   **POST** `{{base_url}}/api/v1/auth/login`
-   Body: `{"email": "wrong@email.com", "password": "wrong"}`
-   Expected: 401 Unauthorized
-
-3. **Insufficient Permissions** (student trying to create user):
-   Login as student, then:
-   **POST** `{{base_url}}/api/v1/users`
-   Expected: 403 Forbidden
-
-### Step 14: Rate Limiting Test
-
-Make multiple rapid requests to test rate limiting:
-
-**GET** `{{base_url}}/api/v1/me` (repeat quickly)
-
-After exceeding the limit, you should receive:
-```json
-{
-  "error": "Rate limit exceeded"
-}
-```
-
-### Step 15: File Upload Testing (MinIO)
-
-#### Step 15.1: Generate Upload URL
-
-**POST** `{{base_url}}/api/v1/files/upload-url`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "filename": "test-document.pdf",
-  "category": "documents",
-  "content_type": "application/pdf"
-}
-```
-
-Expected Response:
-```json
-{
-  "upload_url": "http://localhost:9000/acadsync-documents/documents/user_1/1234567890_test-document.pdf?X-Amz-Algorithm=...",
-  "file_key": "documents/user_1/1234567890_test-document.pdf",
-  "expires_at": "2024-01-15T11:00:00Z"
-}
-```
-
-**Test Script** (save file_key for later):
-```javascript
-if (pm.response.code === 200) {
-    const response = pm.response.json();
-    pm.environment.set("file_key", response.file_key);
-    pm.environment.set("upload_url", response.upload_url);
-}
-```
-
-#### Step 15.2: Upload File to MinIO
-
-**PUT** `{{upload_url}}`
-
-Headers:
-```
-Content-Type: application/pdf
-```
-
-Body: Select "Binary" and upload a PDF file
-
-Expected Response: 200 OK (empty body)
-
-#### Step 15.3: Generate Download URL
-
-**GET** `{{base_url}}/api/v1/files/download/{{file_key}}`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "download_url": "http://localhost:9000/acadsync-documents/documents/user_1/1234567890_test-document.pdf?X-Amz-Algorithm=...",
-  "expires_at": "2024-01-15T11:00:00Z"
-}
-```
-
-#### Step 15.4: List User Files
-
-**GET** `{{base_url}}/api/v1/files`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "files": [
-    {
-      "key": "documents/user_1/1234567890_test-document.pdf",
-      "filename": "test-document.pdf",
-      "category": "documents",
-      "size": 12345,
-      "uploaded_at": "2024-01-15T10:30:00Z"
-    }
-  ]
-}
-```
-
-#### Step 15.5: Delete File
-
-**DELETE** `{{base_url}}/api/v1/files/{{file_key}}`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "message": "File deleted successfully"
-}
-```
-
-### Step 16: On-Duty Request Testing
-
-#### Step 16.1: Create On-Duty Request (as Student)
-
-First, login as a student user:
-
-**POST** `{{base_url}}/api/v1/auth/login`
-
 Body:
 ```json
 {
-  "email": "student@acadsync.com",
-  "password": "student123"
-}
-```
-
-Then create on-duty request:
-
-**POST** `{{base_url}}/api/v1/on-duty`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "tutor_id": 2,
-  "hod_id": 3,
+  "tutor_id": {{teacher_id}},
+  "hod_id": {{teacher_id}},
   "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
   "reason": "Medical appointment - urgent consultation required"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required",
-  "status": "pending",
-  "created_at": "2024-01-15T10:30:00Z"
 }
 ```
 
@@ -967,7 +1098,9 @@ if (pm.response.code === 201) {
 }
 ```
 
-#### Step 16.2: List On-Duty Requests
+---
+
+### Step 17: List On-Duty Requests
 
 **GET** `{{base_url}}/api/v1/on-duty?limit=10&offset=0`
 
@@ -976,36 +1109,11 @@ Headers:
 Authorization: Bearer {{auth_token}}
 ```
 
-Expected Response:
-```json
-{
-  "requests": [
-    {
-      "id": 1,
-      "student_id": 1,
-      "student_name": "John Doe",
-      "tutor_id": 2,
-      "tutor_name": "Jane Smith",
-      "hod_id": 3,
-      "hod_name": "Dr. Johnson",
-      "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-      "reason": "Medical appointment - urgent consultation required",
-      "status": "pending",
-      "created_at": "2024-01-15T10:30:00Z"
-    }
-  ],
-  "pagination": {
-    "limit": 10,
-    "offset": 0,
-    "total_count": 1,
-    "has_more": false
-  }
-}
-```
+---
 
-#### Step 16.3: Approve by Tutor (as Teacher)
+### Step 18: Approve On-Duty Request (Login as Teacher)
 
-Login as teacher/tutor:
+Login as teacher:
 
 **POST** `{{base_url}}/api/v1/auth/login`
 
@@ -1017,7 +1125,7 @@ Body:
 }
 ```
 
-Approve the request:
+Approve request:
 
 **PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/approve/tutor`
 
@@ -1027,223 +1135,20 @@ Authorization: Bearer {{auth_token}}
 Content-Type: application/json
 ```
 
-Body (JSON):
+Body:
 ```json
 {
   "comments": "Approved - valid medical reason"
 }
 ```
 
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required",
-  "status": "tutor_approved",
-  "tutor_comments": "Approved - valid medical reason",
-  "tutor_approved_at": "2024-01-15T10:45:00Z",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
+---
 
-#### Step 16.4: Approve by HoD (as HoD)
+### Step 19: WebSocket Testing
 
-Login as HoD:
+#### Step 19.1: Connect to WebSocket
 
-**POST** `{{base_url}}/api/v1/auth/login`
-
-Body:
-```json
-{
-  "email": "hod@acadsync.com",
-  "password": "hod123"
-}
-```
-
-Final approval:
-
-**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/approve/hod`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Final approval granted"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required",
-  "status": "hod_approved",
-  "tutor_comments": "Approved - valid medical reason",
-  "hod_comments": "Final approval granted",
-  "tutor_approved_at": "2024-01-15T10:45:00Z",
-  "hod_approved_at": "2024-01-15T11:00:00Z",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 16.5: Reject Request (Alternative Flow)
-
-To test rejection, create another request and reject it:
-
-**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/reject`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Insufficient documentation provided"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "status": "rejected",
-  "rejection_reason": "Insufficient documentation provided",
-  "rejected_at": "2024-01-15T10:50:00Z"
-}
-```
-
-### Step 17: Leave Request Testing
-
-#### Step 17.1: Create Leave Request (as Student)
-
-**POST** `{{base_url}}/api/v1/leave-requests`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "tutor_id": 2,
-  "parent_contact": "+91-9876543210",
-  "reason": "Family function - sister's wedding",
-  "document_url": "http://localhost:9000/acadsync-documents/leave/user_1/invitation-card.pdf",
-  "leave_date": "2024-01-20",
-  "return_date": "2024-01-22"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "parent_contact": "+91-9876543210",
-  "reason": "Family function - sister's wedding",
-  "document_url": "http://localhost:9000/acadsync-documents/leave/user_1/invitation-card.pdf",
-  "leave_date": "2024-01-20",
-  "return_date": "2024-01-22",
-  "status": "pending",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 17.2: Approve Leave Request (as Tutor)
-
-**PUT** `{{base_url}}/api/v1/leave-requests/1/approve`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Approved for family function"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "parent_contact": "+91-9876543210",
-  "reason": "Family function - sister's wedding",
-  "document_url": "http://localhost:9000/acadsync-documents/leave/user_1/invitation-card.pdf",
-  "leave_date": "2024-01-20",
-  "return_date": "2024-01-22",
-  "status": "approved",
-  "tutor_comments": "Approved for family function",
-  "approved_at": "2024-01-15T10:45:00Z",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 17.3: List Leave Requests
-
-**GET** `{{base_url}}/api/v1/leave-requests?limit=10&offset=0`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "requests": [
-    {
-      "id": 1,
-      "student_id": 1,
-      "student_name": "John Doe",
-      "tutor_id": 2,
-      "tutor_name": "Jane Smith",
-      "parent_contact": "+91-9876543210",
-      "reason": "Family function - sister's wedding",
-      "leave_date": "2024-01-20",
-      "return_date": "2024-01-22",
-      "status": "approved",
-      "created_at": "2024-01-15T10:30:00Z"
-    }
-  ],
-  "pagination": {
-    "limit": 10,
-    "offset": 0,
-    "total_count": 1,
-    "has_more": false
-  }
-}
-```
-
-### Step 18: WebSocket Testing
-
-#### Step 18.1: Connect to WebSocket
-
-Use a WebSocket client (like Postman WebSocket or browser console):
+Use WebSocket client (Postman WebSocket or browser console):
 
 **WebSocket URL**: `ws://localhost:8080/ws`
 
@@ -1252,7 +1157,7 @@ Use a WebSocket client (like Postman WebSocket or browser console):
 Authorization: Bearer {{auth_token}}
 ```
 
-#### Step 18.2: Send Ping Message
+#### Step 19.2: Send Ping Message
 
 Send message:
 ```json
@@ -1270,11 +1175,11 @@ Expected Response:
 }
 ```
 
-#### Step 18.3: Test Real-time Notifications
+#### Step 19.3: Test Real-time Notifications
 
 1. Keep WebSocket connection open
-2. Create a substitution or on-duty request from another session
-3. You should receive real-time notifications:
+2. Create substitution from another session
+3. Receive real-time notification:
 
 ```json
 {
@@ -1291,700 +1196,32 @@ Expected Response:
 }
 ```
 
-### Step 19: Error Scenarios Testing
+---
 
-#### Step 19.1: Daily Limit Testing (On-Duty)
+### Step 20: Rate Limiting Test
 
-Try creating multiple on-duty requests in the same day:
+Make multiple rapid requests:
 
-**POST** `{{base_url}}/api/v1/on-duty` (repeat multiple times)
+**GET** `{{base_url}}/api/v1/auth/me` (repeat quickly)
 
-After the first request, subsequent requests should return:
-```json
-{
-  "error": "Daily limit exceeded: You can only submit one on-duty request per day",
-  "code": "DAILY_LIMIT_EXCEEDED"
-}
-```
-
-#### Step 19.2: File Size Limit Testing
-
-Try uploading a file larger than the category limit:
-
-**POST** `{{base_url}}/api/v1/files/upload-url`
-
-Body with large file:
-```json
-{
-  "filename": "large-file.pdf",
-  "category": "profile",
-  "content_type": "application/pdf",
-  "size": 10485760
-}
-```
-
-Expected Response (profile limit is 5MB):
-```json
-{
-  "error": "File size exceeds limit for category 'profile': maximum 5MB allowed",
-  "code": "FILE_SIZE_EXCEEDED"
-}
-```
-
-#### Step 19.3: Invalid File Type Testing
-
-**POST** `{{base_url}}/api/v1/files/upload-url`
-
-Body with invalid file type:
-```json
-{
-  "filename": "script.exe",
-  "category": "documents",
-  "content_type": "application/x-executable"
-}
-```
-
-Expected Response:
-```json
-{
-  "error": "File type not allowed: .exe files are not permitted",
-  "code": "INVALID_FILE_TYPE"
-}
-```
-
-## 🧪 Testing
-
-Run unit tests:
-```bash
-go test ./...
-```
-
-Run tests with coverage:
-```bash
-go test -cover ./...
-```
-
-Run specific package tests:
-```bash
-go test ./internal/auth -v
-go test ./internal/handlers -v
-go test ./internal/service -v
-```
-
-## Key Features Implemented
-
-### CRUD Operations
-- Complete CRUD for all entities with pagination
-- Type-safe database queries using sqlc
-- Proper error handling and validation
-
-### Advanced Queries
-- `GetScheduleByDayOrder`: Retrieve timetable for specific section/day
-- `GetActiveSubstitutionsBySectionAndDay`: Real-time substitution info
-- `CheckDailyOnDutyLimit`: Enforce 1 request per student per day
-
-### Transaction Safety
-- SELECT FOR UPDATE for concurrent substitution updates
-- Atomic operations with proper rollback handling
-- NATS event publishing after successful transactions
-
-### Real-time Features
-- NATS integration for substitution notifications
-- Event-driven architecture for real-time updates
-- Structured event payloads with timestamps
-
-## Development
-
-### Adding New Entities
-1. Add SQL schema to migration files
-2. Create SQL queries in `db/query/`
-3. Run `sqlc generate`
-4. Implement service layer logic
-5. Add HTTP handlers
-6. Write unit tests
-
-### Database Changes
-1. Create new migration: `migrate create -ext sql -dir db/migration -seq migration_name`
-2. Write up and down migrations
-3. Run `make migrateup`
-
-## 🚀 Production Deployment
-
-### Google Cloud Platform Setup
-
-1. **Create GCP Project**:
-   ```bash
-   gcloud projects create acadsync-backend
-   gcloud config set project acadsync-backend
-   ```
-
-2. **Enable Required APIs**:
-   ```bash
-   gcloud services enable cloudsql-admin.googleapis.com
-   gcloud services enable redis.googleapis.com
-   gcloud services enable run.googleapis.com
-   ```
-
-3. **Create Cloud SQL Instance**:
-   ```bash
-   gcloud sql instances create acadsync-db \
-     --database-version=POSTGRES_15 \
-     --tier=db-f1-micro \
-     --region=us-central1
-   ```
-
-4. **Create Database**:
-   ```bash
-   gcloud sql databases create acadsync --instance=acadsync-db
-   ```
-
-5. **Deploy to Cloud Run**:
-   ```bash
-   gcloud run deploy acadsync-backend \
-     --source . \
-     --platform managed \
-     --region us-central1 \
-     --allow-unauthenticated
-   ```
-
-### Environment Variables for Production
-
-Set these in your Cloud Run service:
-```env
-DATABASE_URL=postgresql://username:password@/acadsync?host=/cloudsql/project:region:instance
-JWT_SECRET=your-production-secret-key-256-bits
-REDIS_URL=redis://your-redis-instance:6379
-NATS_URL=nats://your-nats-cluster:4222
-```
-
-### Security Considerations
-
-- ✅ **Paseto Authentication**: Implemented with secure v4 tokens
-- ✅ **Password Hashing**: bcrypt with proper salt rounds
-- ✅ **Rate Limiting**: Redis-based protection against abuse
-- ✅ **CORS Configuration**: Proper cross-origin request handling
-- ✅ **Input Validation**: Comprehensive request validation
-- ✅ **SQL Injection Protection**: sqlc generates safe queries
-- ✅ **Role-based Access Control**: Middleware-enforced permissions
-- 🔄 **HTTPS Only**: Configure in production load balancer
-- 🔄 **Database Encryption**: Enable in Cloud SQL
-- 🔄 **Secrets Management**: Use Google Secret Manager
-
-```
-{{ ... }}
-### Step 14: Rate Limiting Test
-
-Make multiple rapid requests to test rate limiting:
-
-**GET** `{{base_url}}/api/v1/me` (repeat quickly)
-
-After exceeding the limit, you should receive:
+After exceeding limit:
 ```json
 {
   "error": "Rate limit exceeded"
 }
 ```
 
-### Step 15: File Upload Testing (MinIO)
+---
 
-#### Step 15.1: Generate Upload URL
+### Step 21: Error Scenarios Testing
 
-**POST** `{{base_url}}/api/v1/files/upload-url`
+#### Step 21.1: Daily Limit Testing (On-Duty)
 
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
+Try creating multiple on-duty requests same day:
 
-Body (JSON):
-```json
-{
-  "filename": "test-document.pdf",
-  "category": "documents",
-  "content_type": "application/pdf"
-}
-```
+**POST** `{{base_url}}/api/v1/on-duty` (repeat)
 
-Expected Response:
-```json
-{
-  "upload_url": "http://localhost:9000/acadsync-documents/documents/user_1/1234567890_test-document.pdf?X-Amz-Algorithm=...",
-  "file_key": "documents/user_1/1234567890_test-document.pdf",
-  "expires_at": "2024-01-15T11:00:00Z"
-}
-```
-
-**Test Script** (save file_key for later):
-```javascript
-if (pm.response.code === 200) {
-    const response = pm.response.json();
-    pm.environment.set("file_key", response.file_key);
-    pm.environment.set("upload_url", response.upload_url);
-}
-```
-
-#### Step 15.2: Upload File to MinIO
-
-**PUT** `{{upload_url}}`
-
-Headers:
-```
-Content-Type: application/pdf
-```
-
-Body: Select "Binary" and upload a PDF file
-
-Expected Response: 200 OK (empty body)
-
-#### Step 15.3: Generate Download URL
-
-**GET** `{{base_url}}/api/v1/files/download/{{file_key}}`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "download_url": "http://localhost:9000/acadsync-documents/documents/user_1/1234567890_test-document.pdf?X-Amz-Algorithm=...",
-  "expires_at": "2024-01-15T11:00:00Z"
-}
-```
-
-#### Step 15.4: List User Files
-
-**GET** `{{base_url}}/api/v1/files`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "files": [
-    {
-      "key": "documents/user_1/1234567890_test-document.pdf",
-      "filename": "test-document.pdf",
-      "category": "documents",
-      "size": 12345,
-      "uploaded_at": "2024-01-15T10:30:00Z"
-    }
-  ]
-}
-```
-
-#### Step 15.5: Delete File
-
-**DELETE** `{{base_url}}/api/v1/files/{{file_key}}`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "message": "File deleted successfully"
-}
-```
-
-### Step 16: On-Duty Request Testing
-
-#### Step 16.1: Create On-Duty Request (as Student)
-
-First, login as a student user:
-
-**POST** `{{base_url}}/api/v1/auth/login`
-
-Body:
-```json
-{
-  "email": "student@acadsync.com",
-  "password": "student123"
-}
-```
-
-Then create on-duty request:
-
-**POST** `{{base_url}}/api/v1/on-duty`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required",
-  "status": "pending",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-**Test Script**:
-```javascript
-if (pm.response.code === 201) {
-    const response = pm.response.json();
-    pm.environment.set("on_duty_id", response.id);
-}
-```
-
-#### Step 16.2: List On-Duty Requests
-
-**GET** `{{base_url}}/api/v1/on-duty?limit=10&offset=0`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "requests": [
-    {
-      "id": 1,
-      "student_id": 1,
-      "student_name": "John Doe",
-      "tutor_id": 2,
-      "tutor_name": "Jane Smith",
-      "hod_id": 3,
-      "hod_name": "Dr. Johnson",
-      "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-      "reason": "Medical appointment - urgent consultation required",
-      "status": "pending",
-      "created_at": "2024-01-15T10:30:00Z"
-    }
-  ],
-  "pagination": {
-    "limit": 10,
-    "offset": 0,
-    "total_count": 1,
-    "has_more": false
-  }
-}
-```
-
-#### Step 16.3: Approve by Tutor (as Teacher)
-
-Login as teacher/tutor:
-
-**POST** `{{base_url}}/api/v1/auth/login`
-
-Body:
-```json
-{
-  "email": "teacher@acadsync.com",
-  "password": "teacher123"
-}
-```
-
-Approve the request:
-
-**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/approve/tutor`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Approved - valid medical reason"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required",
-  "status": "tutor_approved",
-  "tutor_comments": "Approved - valid medical reason",
-  "tutor_approved_at": "2024-01-15T10:45:00Z",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 16.4: Approve by HoD (as HoD)
-
-Login as HoD:
-
-**POST** `{{base_url}}/api/v1/auth/login`
-
-Body:
-```json
-{
-  "email": "hod@acadsync.com",
-  "password": "hod123"
-}
-```
-
-Final approval:
-
-**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/approve/hod`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Final approval granted"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "hod_id": 3,
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
-  "reason": "Medical appointment - urgent consultation required",
-  "status": "hod_approved",
-  "tutor_comments": "Approved - valid medical reason",
-  "hod_comments": "Final approval granted",
-  "tutor_approved_at": "2024-01-15T10:45:00Z",
-  "hod_approved_at": "2024-01-15T11:00:00Z",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 16.5: Reject Request (Alternative Flow)
-
-To test rejection, create another request and reject it:
-
-**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/reject`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Insufficient documentation provided"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "status": "rejected",
-  "rejection_reason": "Insufficient documentation provided",
-  "rejected_at": "2024-01-15T10:50:00Z"
-}
-```
-
-### Step 17: Leave Request Testing
-
-#### Step 17.1: Create Leave Request (as Student)
-
-**POST** `{{base_url}}/api/v1/leave-requests`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "tutor_id": 2,
-  "parent_contact": "+91-9876543210",
-  "reason": "Family function - sister's wedding",
-  "document_url": "http://localhost:9000/acadsync-documents/leave/user_1/invitation-card.pdf",
-  "leave_date": "2024-01-20",
-  "return_date": "2024-01-22"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "parent_contact": "+91-9876543210",
-  "reason": "Family function - sister's wedding",
-  "document_url": "http://localhost:9000/acadsync-documents/leave/user_1/invitation-card.pdf",
-  "leave_date": "2024-01-20",
-  "return_date": "2024-01-22",
-  "status": "pending",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 17.2: Approve Leave Request (as Tutor)
-
-**PUT** `{{base_url}}/api/v1/leave-requests/1/approve`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-Content-Type: application/json
-```
-
-Body (JSON):
-```json
-{
-  "comments": "Approved for family function"
-}
-```
-
-Expected Response:
-```json
-{
-  "id": 1,
-  "student_id": 1,
-  "tutor_id": 2,
-  "parent_contact": "+91-9876543210",
-  "reason": "Family function - sister's wedding",
-  "document_url": "http://localhost:9000/acadsync-documents/leave/user_1/invitation-card.pdf",
-  "leave_date": "2024-01-20",
-  "return_date": "2024-01-22",
-  "status": "approved",
-  "tutor_comments": "Approved for family function",
-  "approved_at": "2024-01-15T10:45:00Z",
-  "created_at": "2024-01-15T10:30:00Z"
-}
-```
-
-#### Step 17.3: List Leave Requests
-
-**GET** `{{base_url}}/api/v1/leave-requests?limit=10&offset=0`
-
-Headers:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-Expected Response:
-```json
-{
-  "requests": [
-    {
-      "id": 1,
-      "student_id": 1,
-      "student_name": "John Doe",
-      "tutor_id": 2,
-      "tutor_name": "Jane Smith",
-      "parent_contact": "+91-9876543210",
-      "reason": "Family function - sister's wedding",
-      "leave_date": "2024-01-20",
-      "return_date": "2024-01-22",
-      "status": "approved",
-      "created_at": "2024-01-15T10:30:00Z"
-    }
-  ],
-  "pagination": {
-    "limit": 10,
-    "offset": 0,
-    "total_count": 1,
-    "has_more": false
-  }
-}
-```
-
-### Step 18: WebSocket Testing
-
-#### Step 18.1: Connect to WebSocket
-
-Use a WebSocket client (like Postman WebSocket or browser console):
-
-**WebSocket URL**: `ws://localhost:8080/ws`
-
-**Headers**:
-```
-Authorization: Bearer {{auth_token}}
-```
-
-#### Step 18.2: Send Ping Message
-
-Send message:
-```json
-{
-  "type": "ping",
-  "timestamp": "2024-01-15T10:30:00Z"
-}
-```
-
-Expected Response:
-```json
-{
-  "type": "pong",
-  "timestamp": "2024-01-15T10:30:01Z"
-}
-```
-
-#### Step 18.3: Test Real-time Notifications
-
-1. Keep WebSocket connection open
-2. Create a substitution or on-duty request from another session
-3. You should receive real-time notifications:
-
-```json
-{
-  "type": "substitution_created",
-  "data": {
-    "id": 1,
-    "section_id": 1,
-    "day_order_id": 1,
-    "period_id": 1,
-    "substitute_teacher": "Dr. Smith",
-    "reason": "Medical leave"
-  },
-  "timestamp": "2024-01-15T10:30:00Z"
-}
-```
-
-### Step 19: Error Scenarios Testing
-
-#### Step 19.1: Daily Limit Testing (On-Duty)
-
-Try creating multiple on-duty requests in the same day:
-
-**POST** `{{base_url}}/api/v1/on-duty` (repeat multiple times)
-
-After the first request, subsequent requests should return:
+Expected after first request:
 ```json
 {
   "error": "Daily limit exceeded: You can only submit one on-duty request per day",
@@ -1992,9 +1229,7 @@ After the first request, subsequent requests should return:
 }
 ```
 
-#### Step 19.2: File Size Limit Testing
-
-Try uploading a file larger than the category limit:
+#### Step 21.2: File Size Limit Testing
 
 **POST** `{{base_url}}/api/v1/files/upload-url`
 
@@ -2008,7 +1243,7 @@ Body with large file:
 }
 ```
 
-Expected Response (profile limit is 5MB):
+Expected (profile limit 5MB):
 ```json
 {
   "error": "File size exceeds limit for category 'profile': maximum 5MB allowed",
@@ -2016,11 +1251,11 @@ Expected Response (profile limit is 5MB):
 }
 ```
 
-#### Step 19.3: Invalid File Type Testing
+#### Step 21.3: Invalid File Type Testing
 
 **POST** `{{base_url}}/api/v1/files/upload-url`
 
-Body with invalid file type:
+Body:
 ```json
 {
   "filename": "script.exe",
@@ -2029,7 +1264,7 @@ Body with invalid file type:
 }
 ```
 
-Expected Response:
+Expected:
 ```json
 {
   "error": "File type not allowed: .exe files are not permitted",
@@ -2037,123 +1272,36 @@ Expected Response:
 }
 ```
 
-## 🧪 Testing
+---
 
-Run unit tests:
-```bash
-go test ./...
+### Step 22: Token Lifecycle Testing
+
+#### Short-lived Access Token (15 minutes)
+1. Login and note `expires_at` timestamp
+2. Use token for API calls
+3. Wait 15+ minutes
+4. Try API call - should get 401 Unauthorized
+5. Use refresh token to get new access token
+
+#### Long-lived Refresh Token (7 days)
+1. Store refresh token from login
+2. Use it to get new access tokens multiple times
+3. After 7 days, refresh token expires
+4. Must login again to get new refresh token
+
+#### Test Script for Token Monitoring:
+```javascript
+// Add to login request
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    const expiresAt = new Date(response.expires_at);
+    const now = new Date();
+    const minutesUntilExpiry = (expiresAt - now) / (1000 * 60);
+    
+    console.log(`Access token expires in ${minutesUntilExpiry.toFixed(1)} minutes`);
+    console.log(`Expires at: ${response.expires_at}`);
+    
+    pm.environment.set("auth_token", response.access_token);
+    pm.environment.set("refresh_token", response.refresh_token);
+}
 ```
-
-Run tests with coverage:
-```bash
-go test -cover ./...
-```
-
-Run specific package tests:
-```bash
-go test ./internal/auth -v
-go test ./internal/handlers -v
-go test ./internal/service -v
-```
-
-## Key Features Implemented
-
-### CRUD Operations
-- Complete CRUD for all entities with pagination
-- Type-safe database queries using sqlc
-- Proper error handling and validation
-
-### Advanced Queries
-- `GetScheduleByDayOrder`: Retrieve timetable for specific section/day
-- `GetActiveSubstitutionsBySectionAndDay`: Real-time substitution info
-- `CheckDailyOnDutyLimit`: Enforce 1 request per student per day
-
-### Transaction Safety
-- SELECT FOR UPDATE for concurrent substitution updates
-- Atomic operations with proper rollback handling
-- NATS event publishing after successful transactions
-
-### Real-time Features
-- NATS integration for substitution notifications
-- Event-driven architecture for real-time updates
-- Structured event payloads with timestamps
-
-## Development
-
-### Adding New Entities
-1. Add SQL schema to migration files
-2. Create SQL queries in `db/query/`
-3. Run `sqlc generate`
-4. Implement service layer logic
-5. Add HTTP handlers
-6. Write unit tests
-
-### Database Changes
-1. Create new migration: `migrate create -ext sql -dir db/migration -seq migration_name`
-2. Write up and down migrations
-3. Run `make migrateup`
-
-## 🚀 Production Deployment
-
-### Google Cloud Platform Setup
-
-1. **Create GCP Project**:
-   ```bash
-   gcloud projects create acadsync-backend
-   gcloud config set project acadsync-backend
-   ```
-
-2. **Enable Required APIs**:
-   ```bash
-   gcloud services enable cloudsql-admin.googleapis.com
-   gcloud services enable redis.googleapis.com
-   gcloud services enable run.googleapis.com
-   ```
-
-3. **Create Cloud SQL Instance**:
-   ```bash
-   gcloud sql instances create acadsync-db \
-     --database-version=POSTGRES_15 \
-     --tier=db-f1-micro \
-     --region=us-central1
-   ```
-
-4. **Create Database**:
-   ```bash
-   gcloud sql databases create acadsync --instance=acadsync-db
-   ```
-
-5. **Deploy to Cloud Run**:
-   ```bash
-   gcloud run deploy acadsync-backend \
-     --source . \
-     --platform managed \
-     --region us-central1 \
-     --allow-unauthenticated
-   ```
-
-### Environment Variables for Production
-
-Set these in your Cloud Run service:
-```env
-DATABASE_URL=postgresql://username:password@/acadsync?host=/cloudsql/project:region:instance
-JWT_SECRET=your-production-secret-key-256-bits
-REDIS_URL=redis://your-redis-instance:6379
-NATS_URL=nats://your-nats-cluster:4222
-```
-
-### Security Considerations
-
-- ✅ **Paseto Authentication**: Implemented with secure v4 tokens
-- ✅ **Password Hashing**: bcrypt with proper salt rounds
-- ✅ **Rate Limiting**: Redis-based protection against abuse
-- ✅ **CORS Configuration**: Proper cross-origin request handling
-- ✅ **Input Validation**: Comprehensive request validation
-- ✅ **SQL Injection Protection**: sqlc generates safe queries
-- ✅ **Role-based Access Control**: Middleware-enforced permissions
-- 🔄 **HTTPS Only**: Configure in production load balancer
-- 🔄 **Database Encryption**: Enable in Cloud SQL
-- 🔄 **Secrets Management**: Use Google Secret Manager
-
-```
-{{ ... }}

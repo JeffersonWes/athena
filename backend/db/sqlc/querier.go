@@ -21,7 +21,7 @@ type Querier interface {
 	CountSubstitutions(ctx context.Context) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CountUsersByRole(ctx context.Context, role string) (int64, error)
-	CreateDayOrder(ctx context.Context, name string) (DayOrder, error)
+	CreateDayOrder(ctx context.Context, arg CreateDayOrderParams) (DayOrder, error)
 	CreateDepartment(ctx context.Context, name string) (Department, error)
 	CreateFacultySubject(ctx context.Context, arg CreateFacultySubjectParams) (FacultySubject, error)
 	CreateLeaveRequest(ctx context.Context, arg CreateLeaveRequestParams) (LeaveRequest, error)
@@ -43,7 +43,7 @@ type Querier interface {
 	DeleteUser(ctx context.Context, id int64) error
 	GetActiveSubstitutionsBySectionAndDay(ctx context.Context, arg GetActiveSubstitutionsBySectionAndDayParams) ([]GetActiveSubstitutionsBySectionAndDayRow, error)
 	GetDayOrder(ctx context.Context, id int32) (DayOrder, error)
-	GetDayOrderByName(ctx context.Context, name string) (DayOrder, error)
+	GetDayOrderByOrderNumber(ctx context.Context, orderNumber int32) (DayOrder, error)
 	GetDepartment(ctx context.Context, id int64) (Department, error)
 	GetDepartmentByName(ctx context.Context, name string) (Department, error)
 	GetFacultySubject(ctx context.Context, id int64) (FacultySubject, error)

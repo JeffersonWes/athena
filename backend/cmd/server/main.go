@@ -95,13 +95,15 @@ func main() {
 	userHandler := handlers.NewUserHandler(repo)
 	departmentHandler := handlers.NewDepartmentHandler(repo)
 	sectionHandler := handlers.NewSectionHandler(repo)
+	dayOrderHandler := handlers.NewDayOrderHandler(repo)
+	periodHandler := handlers.NewPeriodHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
 	fileHandler := handlers.NewFileHandler(fileService)
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -138,6 +140,8 @@ func setupRouter(
 	userHandler *handlers.UserHandler,
 	departmentHandler *handlers.DepartmentHandler,
 	sectionHandler *handlers.SectionHandler,
+	dayOrderHandler *handlers.DayOrderHandler,
+	periodHandler *handlers.PeriodHandler,
 	substitutionHandler *handlers.SubstitutionHandler,
 	onDutyHandler *handlers.OnDutyHandler,
 	fileHandler *handlers.FileHandler,
@@ -212,6 +216,24 @@ func setupRouter(
 			r.With(custommiddleware.RequireAdmin()).Get("/", sectionHandler.ListSections)
 			r.With(custommiddleware.RequireAdmin()).Put("/{id}", sectionHandler.UpdateSection)
 			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", sectionHandler.DeleteSection)
+		})
+
+		// Day order routes (admin only)
+		r.Route("/day-orders", func(r chi.Router) {
+			r.With(custommiddleware.RequireAdmin()).Post("/", dayOrderHandler.CreateDayOrder)
+			r.Get("/{id}", dayOrderHandler.GetDayOrder)
+			r.With(custommiddleware.RequireAdmin()).Get("/", dayOrderHandler.ListDayOrders)
+			r.With(custommiddleware.RequireAdmin()).Put("/{id}", dayOrderHandler.UpdateDayOrder)
+			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", dayOrderHandler.DeleteDayOrder)
+		})
+
+		// Period routes (admin only)
+		r.Route("/periods", func(r chi.Router) {
+			r.With(custommiddleware.RequireAdmin()).Post("/", periodHandler.CreatePeriod)
+			r.Get("/{id}", periodHandler.GetPeriod)
+			r.With(custommiddleware.RequireAdmin()).Get("/", periodHandler.ListPeriods)
+			r.With(custommiddleware.RequireAdmin()).Put("/{id}", periodHandler.UpdatePeriod)
+			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", periodHandler.DeletePeriod)
 		})
 
 		// Substitution routes (teachers and admins)

@@ -43,7 +43,10 @@ CREATE TABLE "faculty_subjects" (
 
 CREATE TABLE "day_orders" (
   "id" serial PRIMARY KEY,
-  "name" varchar UNIQUE NOT NULL
+  "order_number" integer UNIQUE NOT NULL,
+  "name" varchar,
+  "created_at" timestamptz DEFAULT (now()),
+  "updated_at" timestamptz DEFAULT (now())
 );
 
 CREATE TABLE "periods" (

@@ -11,8 +11,11 @@ import (
 )
 
 type DayOrder struct {
-	ID   int32  `json:"id"`
-	Name string `json:"name"`
+	ID          int32              `json:"id"`
+	OrderNumber int32              `json:"order_number"`
+	Name        pgtype.Text        `json:"name"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Department struct {
