@@ -74,7 +74,7 @@ func main() {
 
 	// Initialize JWT manager (keeping for backward compatibility)
 	jwtManager := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTExpiration)
-	
+
 	// Initialize Paseto manager
 	pasetoManager := auth.NewPasetoManager(cfg.JWTSecret, cfg.PasetoAccessTokenExpiration, cfg.PasetoRefreshTokenExpiration)
 
@@ -93,13 +93,15 @@ func main() {
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandlerWithPaseto(repo, jwtManager, pasetoManager)
 	userHandler := handlers.NewUserHandler(repo)
+	departmentHandler := handlers.NewDepartmentHandler(repo)
+	sectionHandler := handlers.NewSectionHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
 	fileHandler := handlers.NewFileHandler(fileService)
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -134,6 +136,8 @@ func main() {
 func setupRouter(
 	authHandler *handlers.AuthHandler,
 	userHandler *handlers.UserHandler,
+	departmentHandler *handlers.DepartmentHandler,
+	sectionHandler *handlers.SectionHandler,
 	substitutionHandler *handlers.SubstitutionHandler,
 	onDutyHandler *handlers.OnDutyHandler,
 	fileHandler *handlers.FileHandler,
@@ -192,6 +196,24 @@ func setupRouter(
 			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", userHandler.DeleteUser)
 		})
 
+		// Department routes (admin only)
+		r.Route("/departments", func(r chi.Router) {
+			r.With(custommiddleware.RequireAdmin()).Post("/", departmentHandler.CreateDepartment)
+			r.Get("/{id}", departmentHandler.GetDepartment)
+			r.With(custommiddleware.RequireAdmin()).Get("/", departmentHandler.ListDepartments)
+			r.With(custommiddleware.RequireAdmin()).Put("/{id}", departmentHandler.UpdateDepartment)
+			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", departmentHandler.DeleteDepartment)
+		})
+
+		// Section routes (admin only)
+		r.Route("/sections", func(r chi.Router) {
+			r.With(custommiddleware.RequireAdmin()).Post("/", sectionHandler.CreateSection)
+			r.Get("/{id}", sectionHandler.GetSection)
+			r.With(custommiddleware.RequireAdmin()).Get("/", sectionHandler.ListSections)
+			r.With(custommiddleware.RequireAdmin()).Put("/{id}", sectionHandler.UpdateSection)
+			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", sectionHandler.DeleteSection)
+		})
+
 		// Substitution routes (teachers and admins)
 		r.Route("/substitutions", func(r chi.Router) {
 			r.With(custommiddleware.RequireTeacher()).Post("/", substitutionHandler.CreateSubstitution)
@@ -206,7 +228,7 @@ func setupRouter(
 			} else {
 				r.Post("/", onDutyHandler.CreateOnDutyRequest)
 			}
-			
+
 			// Teachers can approve/reject
 			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/tutor", onDutyHandler.ApproveByTutor)
 			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/hod", onDutyHandler.ApproveByHOD)

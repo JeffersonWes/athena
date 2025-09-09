@@ -39,6 +39,20 @@ type UpdateUserRequest struct {
 	Year         *int32 `json:"year"`
 }
 
+func getInt64Value(val *int64) int64 {
+	if val != nil {
+		return *val
+	}
+	return 0
+}
+
+func getInt32Value(val *int32) int32 {
+	if val != nil {
+		return *val
+	}
+	return 0
+}
+
 // CreateUser creates a new user
 func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var req CreateUserRequest
@@ -59,9 +73,9 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		PasswordHash: passwordHash,
 		FullName:     req.FullName,
 		Role:         req.Role,
-		DepartmentID: pgtype.Int8{Int64: *req.DepartmentID, Valid: req.DepartmentID != nil},
-		SectionID:    pgtype.Int8{Int64: *req.SectionID, Valid: req.SectionID != nil},
-		Year:         pgtype.Int4{Int32: *req.Year, Valid: req.Year != nil},
+		DepartmentID: pgtype.Int8{Int64: getInt64Value(req.DepartmentID), Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.Int8{Int64: getInt64Value(req.SectionID), Valid: req.SectionID != nil},
+		Year:         pgtype.Int4{Int32: getInt32Value(req.Year), Valid: req.Year != nil},
 	}
 
 	user, err := h.repo.GetQueries().CreateUser(r.Context(), params)
@@ -163,9 +177,9 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		Email:        req.Email,
 		FullName:     req.FullName,
 		Role:         req.Role,
-		DepartmentID: pgtype.Int8{Int64: *req.DepartmentID, Valid: req.DepartmentID != nil},
-		SectionID:    pgtype.Int8{Int64: *req.SectionID, Valid: req.SectionID != nil},
-		Year:         pgtype.Int4{Int32: *req.Year, Valid: req.Year != nil},
+		DepartmentID: pgtype.Int8{Int64: getInt64Value(req.DepartmentID), Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.Int8{Int64: getInt64Value(req.SectionID), Valid: req.SectionID != nil},
+		Year:         pgtype.Int4{Int32: getInt32Value(req.Year), Valid: req.Year != nil},
 	}
 
 	user, err := h.repo.GetQueries().UpdateUser(r.Context(), params)
