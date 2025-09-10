@@ -95,6 +95,7 @@ func main() {
 	userHandler := handlers.NewUserHandler(repo)
 	departmentHandler := handlers.NewDepartmentHandler(repo)
 	sectionHandler := handlers.NewSectionHandler(repo)
+	subjectHandler := handlers.NewSubjectHandler(repo)
 	dayOrderHandler := handlers.NewDayOrderHandler(repo)
 	periodHandler := handlers.NewPeriodHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
@@ -103,7 +104,7 @@ func main() {
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -140,6 +141,7 @@ func setupRouter(
 	userHandler *handlers.UserHandler,
 	departmentHandler *handlers.DepartmentHandler,
 	sectionHandler *handlers.SectionHandler,
+	subjectHandler *handlers.SubjectHandler,
 	dayOrderHandler *handlers.DayOrderHandler,
 	periodHandler *handlers.PeriodHandler,
 	substitutionHandler *handlers.SubstitutionHandler,
@@ -216,6 +218,18 @@ func setupRouter(
 			r.With(custommiddleware.RequireAdmin()).Get("/", sectionHandler.ListSections)
 			r.With(custommiddleware.RequireAdmin()).Put("/{id}", sectionHandler.UpdateSection)
 			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", sectionHandler.DeleteSection)
+		})
+
+		// Subject routes (admin only)
+		r.Route("/subjects", func(r chi.Router) {
+			r.With(custommiddleware.RequireAdmin()).Post("/", subjectHandler.CreateSubject)
+			r.Get("/{id}", subjectHandler.GetSubject)
+			r.Get("/code/{code}", subjectHandler.GetSubjectByCode)
+			r.With(custommiddleware.RequireAdmin()).Get("/", subjectHandler.ListSubjects)
+			r.Get("/department/{department_id}", subjectHandler.ListSubjectsByDepartment)
+			r.Get("/year/{year}", subjectHandler.ListSubjectsByYear)
+			r.With(custommiddleware.RequireAdmin()).Put("/{id}", subjectHandler.UpdateSubject)
+			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", subjectHandler.DeleteSubject)
 		})
 
 		// Day order routes (admin only)

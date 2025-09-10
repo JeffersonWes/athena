@@ -1,0 +1,768 @@
+# 🧪 Complete API Testing Guide
+
+This guide provides step-by-step instructions for testing all AcadSync backend APIs using Postman.
+
+## 📋 Prerequisites
+
+1. **Postman** installed and configured
+2. **Backend server** running on `http://localhost:8080`
+3. **Environment variables** set up in Postman:
+   - `base_url`: `http://localhost:8080`
+   - Other variables will be set automatically via test scripts
+
+## 🚀 Testing Steps
+
+### Step 1: Health Check
+
+**GET** `{{base_url}}/health`
+
+Expected Response:
+```json
+{
+  "status": "ok",
+  "timestamp": "2024-01-15T10:30:00Z"
+}
+```
+
+---
+
+### Step 2: Register Admin User
+
+**POST** `{{base_url}}/api/v1/auth/register`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "admin@acadsync.com",
+  "password": "admin123",
+  "full_name": "Admin User",
+  "role": "admin",
+  "department_id": null,
+  "section_id": null,
+  "year": null
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("admin_id", response.id);
+}
+```
+
+---
+
+### Step 3: Login as Admin
+
+**POST** `{{base_url}}/api/v1/auth/login`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "admin@acadsync.com",
+  "password": "admin123"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    pm.environment.set("auth_token", response.access_token);
+    pm.environment.set("refresh_token", response.refresh_token);
+    console.log("Access token expires at:", response.expires_at);
+}
+```
+
+---
+
+### Step 4: Get Current User Profile
+
+**GET** `{{base_url}}/api/v1/auth/me`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 5: Create Department
+
+**POST** `{{base_url}}/api/v1/departments`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "name": "Computer Science"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("department_id", response.id);
+}
+```
+
+---
+
+### Step 6: Create Section
+
+**POST** `{{base_url}}/api/v1/sections`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "department_id": {{department_id}},
+  "name": "A",
+  "year": 1
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("section_id", response.id);
+}
+```
+
+---
+
+### Step 7: Create Day Orders
+
+**POST** `{{base_url}}/api/v1/day-orders`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "order_number": 1,
+  "name": "First Period Block"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("day_order_id", response.id);
+}
+```
+
+---
+
+### Step 8: Create Subjects
+
+**POST** `{{base_url}}/api/v1/subjects`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "code": "CS101",
+  "name": "Introduction to Computer Science",
+  "department_id": {{department_id}},
+  "year": 1
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("subject_id", response.id);
+    pm.environment.set("subject_code", response.code);
+}
+```
+
+Create another subject:
+
+**POST** `{{base_url}}/api/v1/subjects`
+
+Body:
+```json
+{
+  "code": "MATH101",
+  "name": "Calculus I",
+  "department_id": {{department_id}},
+  "year": 1
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("subject_id_2", response.id);
+}
+```
+
+---
+
+### Step 9: Create Student User
+
+**POST** `{{base_url}}/api/v1/users`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "student@acadsync.com",
+  "password": "student123",
+  "full_name": "John Doe",
+  "role": "student",
+  "department_id": {{department_id}},
+  "section_id": {{section_id}},
+  "year": 1
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("student_id", response.id);
+}
+```
+
+---
+
+### Step 10: Create Teacher User
+
+**POST** `{{base_url}}/api/v1/users`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "teacher@acadsync.com",
+  "password": "teacher123",
+  "full_name": "Jane Smith",
+  "role": "teacher",
+  "department_id": {{department_id}},
+  "section_id": null,
+  "year": null
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("teacher_id", response.id);
+}
+```
+
+---
+
+### Step 11: List All Users
+
+**GET** `{{base_url}}/api/v1/users`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 12: Token Refresh Testing
+
+**POST** `{{base_url}}/api/v1/auth/refresh`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "refresh_token": "{{refresh_token}}"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    pm.environment.set("auth_token", response.access_token);
+    console.log("New access token expires at:", response.expires_at);
+}
+```
+
+---
+
+### Step 13: Test Token Expiry (Wait 15+ minutes)
+
+After waiting for access token to expire (15 minutes), try:
+
+**GET** `{{base_url}}/api/v1/auth/me`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+Expected: 401 Unauthorized
+
+Then use refresh token from Step 12 to get new access token.
+
+---
+
+### Step 14: Create Substitution (Login as Teacher)
+
+First login as teacher:
+
+**POST** `{{base_url}}/api/v1/auth/login`
+
+Body:
+```json
+{
+  "email": "teacher@acadsync.com",
+  "password": "teacher123"
+}
+```
+
+Then create substitution:
+
+**POST** `{{base_url}}/api/v1/substitutions`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "period_id": 1,
+  "absent_teacher_id": {{teacher_id}},
+  "substitute_teacher_id": {{teacher_id}},
+  "substitution_date": "2024-01-15"
+}
+```
+
+---
+
+### Step 15: Get Active Substitutions
+
+**GET** `{{base_url}}/api/v1/substitutions/active/{{section_id}}/{{day_order_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 16: File Upload Testing
+
+#### Step 16.1: Generate Upload URL
+
+**POST** `{{base_url}}/api/v1/files/upload-url`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "filename": "test-document.pdf",
+  "category": "documents",
+  "content_type": "application/pdf"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    pm.environment.set("file_key", response.file_key);
+    pm.environment.set("upload_url", response.upload_url);
+}
+```
+
+#### Step 16.2: Upload File to MinIO
+
+**PUT** `{{upload_url}}`
+
+Headers:
+```
+Content-Type: application/pdf
+```
+
+Body: Select "Binary" and upload a PDF file
+
+#### Step 16.3: Generate Download URL
+
+**GET** `{{base_url}}/api/v1/files/download/{{file_key}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+#### Step 16.4: List User Files
+
+**GET** `{{base_url}}/api/v1/files`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+#### Step 16.5: Delete File
+
+**DELETE** `{{base_url}}/api/v1/files/{{file_key}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 17: Create On-Duty Request (Login as Student)
+
+Login as student:
+
+**POST** `{{base_url}}/api/v1/auth/login`
+
+Body:
+```json
+{
+  "email": "student@acadsync.com",
+  "password": "student123"
+}
+```
+
+Create on-duty request:
+
+**POST** `{{base_url}}/api/v1/on-duty`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "tutor_id": {{teacher_id}},
+  "hod_id": {{teacher_id}},
+  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
+  "reason": "Medical appointment - urgent consultation required"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("on_duty_id", response.id);
+}
+```
+
+---
+
+### Step 18: List On-Duty Requests
+
+**GET** `{{base_url}}/api/v1/on-duty?limit=10&offset=0`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 19: Approve On-Duty Request (Login as Teacher)
+
+Login as teacher:
+
+**POST** `{{base_url}}/api/v1/auth/login`
+
+Body:
+```json
+{
+  "email": "teacher@acadsync.com",
+  "password": "teacher123"
+}
+```
+
+Approve request:
+
+**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}/approve/tutor`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "comments": "Approved - valid medical reason"
+}
+```
+
+---
+
+### Step 20: WebSocket Testing
+
+#### Step 20.1: Connect to WebSocket
+
+Use WebSocket client (Postman WebSocket or browser console):
+
+**WebSocket URL**: `ws://localhost:8080/ws`
+
+**Headers**:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+#### Step 20.2: Send Ping Message
+
+Send message:
+```json
+{
+  "type": "ping",
+  "timestamp": "2024-01-15T10:30:00Z"
+}
+```
+
+Expected Response:
+```json
+{
+  "type": "pong",
+  "timestamp": "2024-01-15T10:30:01Z"
+}
+```
+
+#### Step 20.3: Test Real-time Notifications
+
+1. Keep WebSocket connection open
+2. Create substitution from another session
+3. Receive real-time notification:
+
+```json
+{
+  "type": "substitution_created",
+  "data": {
+    "id": 1,
+    "section_id": 1,
+    "day_order_id": 1,
+    "period_id": 1,
+    "substitute_teacher": "Dr. Smith",
+    "reason": "Medical leave"
+  },
+  "timestamp": "2024-01-15T10:30:00Z"
+}
+```
+
+---
+
+### Step 21: Rate Limiting Test
+
+Make multiple rapid requests:
+
+**GET** `{{base_url}}/api/v1/auth/me` (repeat quickly)
+
+After exceeding limit:
+```json
+{
+  "error": "Rate limit exceeded"
+}
+```
+
+---
+
+### Step 22: Error Scenarios Testing
+
+#### Step 22.1: Daily Limit Testing (On-Duty)
+
+Try creating multiple on-duty requests same day:
+
+**POST** `{{base_url}}/api/v1/on-duty` (repeat)
+
+Expected after first request:
+```json
+{
+  "error": "Daily limit exceeded: You can only submit one on-duty request per day",
+  "code": "DAILY_LIMIT_EXCEEDED"
+}
+```
+
+#### Step 22.2: File Size Limit Testing
+
+**POST** `{{base_url}}/api/v1/files/upload-url`
+
+Body with large file:
+```json
+{
+  "filename": "large-file.pdf",
+  "category": "profile",
+  "content_type": "application/pdf",
+  "size": 10485760
+}
+```
+
+Expected (profile limit 5MB):
+```json
+{
+  "error": "File size exceeds limit for category 'profile': maximum 5MB allowed",
+  "code": "FILE_SIZE_EXCEEDED"
+}
+```
+
+#### Step 22.3: Invalid File Type Testing
+
+**POST** `{{base_url}}/api/v1/files/upload-url`
+
+Body:
+```json
+{
+  "filename": "script.exe",
+  "category": "documents",
+  "content_type": "application/x-executable"
+}
+```
+
+Expected:
+```json
+{
+  "error": "File type not allowed: .exe files are not permitted",
+  "code": "INVALID_FILE_TYPE"
+}
+```
+
+---
+
+### Step 23: Token Lifecycle Testing
+
+#### Short-lived Access Token (15 minutes)
+1. Login and note `expires_at` timestamp
+2. Use token for API calls
+3. Wait 15+ minutes
+4. Try API call - should get 401 Unauthorized
+5. Use refresh token to get new access token
+
+#### Long-lived Refresh Token (7 days)
+1. Store refresh token from login
+2. Use it to get new access tokens multiple times
+3. After 7 days, refresh token expires
+4. Must login again to get new refresh token
+
+#### Test Script for Token Monitoring:
+```javascript
+// Add to login request
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    const expiresAt = new Date(response.expires_at);
+    const now = new Date();
+    const minutesUntilExpiry = (expiresAt - now) / (1000 * 60);
+    
+    console.log(`Access token expires in ${minutesUntilExpiry.toFixed(1)} minutes`);
+    console.log(`Expires at: ${response.expires_at}`);
+    
+    pm.environment.set("auth_token", response.access_token);
+    pm.environment.set("refresh_token", response.refresh_token);
+}
+```
+
+## 📊 Testing Summary
+
+After completing all steps, you should have tested:
+
+- ✅ Authentication & Authorization
+- ✅ User Management (Admin, Teacher, Student)
+- ✅ Department & Section Management
+- ✅ Subject Management (NEW)
+- ✅ Day Order Management
+- ✅ Period Management
+- ✅ Substitution Workflow
+- ✅ On-Duty Request Workflow
+- ✅ File Upload/Download System
+- ✅ WebSocket Real-time Communication
+- ✅ Rate Limiting
+- ✅ Error Handling
+- ✅ Token Lifecycle Management
+
+## 🔧 Troubleshooting
+
+### Common Issues:
+
+1. **401 Unauthorized**: Check if access token has expired, use refresh token
+2. **403 Forbidden**: Ensure user has correct role permissions
+3. **Rate Limit Exceeded**: Wait for rate limit window to reset
+4. **File Upload Fails**: Check file size and type restrictions
+5. **WebSocket Connection Fails**: Verify token is valid and properly formatted
+
+### Environment Variables Check:
+
+Ensure these variables are set in Postman:
+- `base_url`
+- `auth_token`
+- `refresh_token`
+- `admin_id`
+- `student_id`
+- `teacher_id`
+- `department_id`
+- `section_id`
+- `subject_id`
+- `day_order_id`
+- `on_duty_id`
+- `file_key`
