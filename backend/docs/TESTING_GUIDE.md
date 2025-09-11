@@ -356,7 +356,85 @@ Then use refresh token from Step 12 to get new access token.
 
 ---
 
-### Step 14: Create Substitution (Login as Teacher)
+### Step 14: Create Periods
+
+**POST** `{{base_url}}/api/v1/periods`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "section_id": {{section_id}},
+  "day_order_id": {{day_order_id}},
+  "period_number": 1,
+  "subject_id": {{subject_id}},
+  "teacher_id": {{teacher_id}},
+  "venue": "Room 101"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("period_id", response.id);
+}
+```
+
+Create additional periods:
+
+**POST** `{{base_url}}/api/v1/periods`
+
+Body:
+```json
+{
+  "section_id": {{section_id}},
+  "day_order_id": {{day_order_id}},
+  "period_number": 2,
+  "subject_id": {{subject_id_2}},
+  "teacher_id": {{teacher_id}},
+  "venue": "Room 102"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("period_id_2", response.id);
+}
+```
+
+---
+
+### Step 15: List Periods
+
+**GET** `{{base_url}}/api/v1/periods?limit=10&offset=0`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 16: Get Schedule by Day Order
+
+**GET** `{{base_url}}/api/v1/periods/schedule/{{section_id}}/{{day_order_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 17: Create Substitution (Login as Teacher)
 
 First login as teacher:
 
@@ -383,7 +461,7 @@ Content-Type: application/json
 Body:
 ```json
 {
-  "period_id": 1,
+  "period_id": {{period_id}},
   "absent_teacher_id": {{teacher_id}},
   "substitute_teacher_id": {{teacher_id}},
   "substitution_date": "2024-01-15"
@@ -392,7 +470,7 @@ Body:
 
 ---
 
-### Step 15: Get Active Substitutions
+### Step 18: Get Active Substitutions
 
 **GET** `{{base_url}}/api/v1/substitutions/active/{{section_id}}/{{day_order_id}}`
 
@@ -403,9 +481,9 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 16: File Upload Testing
+### Step 19: File Upload Testing
 
-#### Step 16.1: Generate Upload URL
+#### Step 19.1: Generate Upload URL
 
 **POST** `{{base_url}}/api/v1/files/upload-url`
 
@@ -433,7 +511,7 @@ if (pm.response.code === 200) {
 }
 ```
 
-#### Step 16.2: Upload File to MinIO
+#### Step 19.2: Upload File to MinIO
 
 **PUT** `{{upload_url}}`
 
@@ -444,7 +522,7 @@ Content-Type: application/pdf
 
 Body: Select "Binary" and upload a PDF file
 
-#### Step 16.3: Generate Download URL
+#### Step 19.3: Generate Download URL
 
 **GET** `{{base_url}}/api/v1/files/download/{{file_key}}`
 
@@ -453,7 +531,7 @@ Headers:
 Authorization: Bearer {{auth_token}}
 ```
 
-#### Step 16.4: List User Files
+#### Step 19.4: List User Files
 
 **GET** `{{base_url}}/api/v1/files`
 
@@ -462,7 +540,7 @@ Headers:
 Authorization: Bearer {{auth_token}}
 ```
 
-#### Step 16.5: Delete File
+#### Step 19.5: Delete File
 
 **DELETE** `{{base_url}}/api/v1/files/{{file_key}}`
 
@@ -473,7 +551,7 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 17: Create On-Duty Request (Login as Student)
+### Step 20: Create On-Duty Request (Login as Student)
 
 Login as student:
 
@@ -517,7 +595,7 @@ if (pm.response.code === 201) {
 
 ---
 
-### Step 18: List On-Duty Requests
+### Step 21: List On-Duty Requests
 
 **GET** `{{base_url}}/api/v1/on-duty?limit=10&offset=0`
 
@@ -528,7 +606,7 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 19: Approve On-Duty Request (Login as Teacher)
+### Step 22: Approve On-Duty Request (Login as Teacher)
 
 Login as teacher:
 
@@ -561,9 +639,9 @@ Body:
 
 ---
 
-### Step 20: WebSocket Testing
+### Step 23: WebSocket Testing
 
-#### Step 20.1: Connect to WebSocket
+#### Step 23.1: Connect to WebSocket
 
 Use WebSocket client (Postman WebSocket or browser console):
 
@@ -574,7 +652,7 @@ Use WebSocket client (Postman WebSocket or browser console):
 Authorization: Bearer {{auth_token}}
 ```
 
-#### Step 20.2: Send Ping Message
+#### Step 23.2: Send Ping Message
 
 Send message:
 ```json
@@ -592,7 +670,7 @@ Expected Response:
 }
 ```
 
-#### Step 20.3: Test Real-time Notifications
+#### Step 23.3: Test Real-time Notifications
 
 1. Keep WebSocket connection open
 2. Create substitution from another session
@@ -615,7 +693,7 @@ Expected Response:
 
 ---
 
-### Step 21: Rate Limiting Test
+### Step 24: Rate Limiting Test
 
 Make multiple rapid requests:
 
@@ -630,9 +708,9 @@ After exceeding limit:
 
 ---
 
-### Step 22: Error Scenarios Testing
+### Step 25: Error Scenarios Testing
 
-#### Step 22.1: Daily Limit Testing (On-Duty)
+#### Step 25.1: Daily Limit Testing (On-Duty)
 
 Try creating multiple on-duty requests same day:
 
@@ -646,7 +724,7 @@ Expected after first request:
 }
 ```
 
-#### Step 22.2: File Size Limit Testing
+#### Step 25.2: File Size Limit Testing
 
 **POST** `{{base_url}}/api/v1/files/upload-url`
 
@@ -668,7 +746,7 @@ Expected (profile limit 5MB):
 }
 ```
 
-#### Step 22.3: Invalid File Type Testing
+#### Step 25.3: Invalid File Type Testing
 
 **POST** `{{base_url}}/api/v1/files/upload-url`
 
@@ -691,7 +769,7 @@ Expected:
 
 ---
 
-### Step 23: Token Lifecycle Testing
+### Step 26: Token Lifecycle Testing
 
 #### Short-lived Access Token (15 minutes)
 1. Login and note `expires_at` timestamp
@@ -732,7 +810,7 @@ After completing all steps, you should have tested:
 - ✅ Department & Section Management
 - ✅ Subject Management (NEW)
 - ✅ Day Order Management
-- ✅ Period Management
+- ✅ Period Management (NEW)
 - ✅ Substitution Workflow
 - ✅ On-Duty Request Workflow
 - ✅ File Upload/Download System

@@ -248,6 +248,7 @@ func setupRouter(
 			r.With(custommiddleware.RequireAdmin()).Get("/", periodHandler.ListPeriods)
 			r.With(custommiddleware.RequireAdmin()).Put("/{id}", periodHandler.UpdatePeriod)
 			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", periodHandler.DeletePeriod)
+			r.Get("/schedule/{section_id}/{day_order_id}", periodHandler.GetScheduleByDayOrder)
 		})
 
 		// Substitution routes (teachers and admins)
