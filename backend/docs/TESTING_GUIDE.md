@@ -546,10 +546,16 @@ if (pm.response.code === 200) {
 
 Headers:
 ```
-Content-Type: application/pdf
+(No headers needed - remove Content-Type)
 ```
 
-Body: Select "Binary" and upload a PDF file
+Body: 
+1. Select "Binary" in Postman
+2. Choose "Select File" and upload a PDF file
+3. **Important**: Do NOT add any headers including Content-Type
+4. **Critical**: Set Authorization to "No Auth" for this request
+
+**Note**: Pre-signed URLs work without additional headers. Adding Content-Type or Authorization headers will cause signature mismatch errors. MinIO will automatically detect the content type from the file.
 
 #### Step 19.3: Generate Download URL
 
@@ -857,6 +863,11 @@ After completing all steps, you should have tested:
 3. **Rate Limit Exceeded**: Wait for rate limit window to reset
 4. **File Upload Fails**: Check file size and type restrictions
 5. **WebSocket Connection Fails**: Verify token is valid and properly formatted
+6. **File Upload 403 Signature Mismatch**: 
+   - Ensure Content-Type header in upload request matches exactly what was specified in upload URL generation
+   - Use the exact upload URL returned from the API without modification
+   - Make sure file is selected as "Binary" in Postman body
+   - Verify MinIO server is running and accessible
 
 ### Environment Variables Check:
 

@@ -50,6 +50,7 @@ func NewFileService(endpoint, accessKey, secretKey, bucketName string, useSSL bo
 	minioClient, err := minio.New(endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure: useSSL,
+		Region: "us-east-1",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create MinIO client: %w", err)
@@ -106,6 +107,7 @@ func (fs *FileService) GeneratePreSignedUploadURL(ctx context.Context, filename 
 	expiresAt := time.Now().Add(expiration)
 
 	// Create pre-signed URL for PUT operation
+	// Don't include Content-Type in signature to avoid header conflicts
 	presignedURL, err := fs.minioClient.PresignedPutObject(ctx, fs.bucketName, fileKey, expiration)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate pre-signed URL: %w", err)

@@ -83,7 +83,7 @@ services:
       /bin/sh -c "
       mc alias set myminio http://minio:9000 minioadmin minioadmin123;
       mc mb myminio/acadsync-documents --ignore-existing;
-      mc policy set public myminio/acadsync-documents;
+      mc policy set upload myminio/acadsync-documents;
       echo 'MinIO bucket setup complete';
       "
 
