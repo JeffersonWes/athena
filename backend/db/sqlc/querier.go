@@ -42,6 +42,7 @@ type Querier interface {
 	DeleteSubstitution(ctx context.Context, id int64) error
 	DeleteUser(ctx context.Context, id int64) error
 	GetActiveSubstitutionsBySectionAndDay(ctx context.Context, arg GetActiveSubstitutionsBySectionAndDayParams) ([]GetActiveSubstitutionsBySectionAndDayRow, error)
+	GetActiveSubstitutionsToday(ctx context.Context) ([]GetActiveSubstitutionsTodayRow, error)
 	GetDayOrder(ctx context.Context, id int32) (DayOrder, error)
 	GetDayOrderByOrderNumber(ctx context.Context, orderNumber int32) (DayOrder, error)
 	GetDepartment(ctx context.Context, id int64) (Department, error)
@@ -49,6 +50,8 @@ type Querier interface {
 	GetFacultySubject(ctx context.Context, id int64) (FacultySubject, error)
 	GetFacultySubjectBySemester(ctx context.Context, arg GetFacultySubjectBySemesterParams) ([]FacultySubject, error)
 	GetLeaveRequest(ctx context.Context, id int64) (LeaveRequest, error)
+	GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID int64) ([]GetMyActiveSubstitutionsAsStudentRow, error)
+	GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID int64) ([]GetMyActiveSubstitutionsAsTeacherRow, error)
 	GetOnDutyRequest(ctx context.Context, id int64) (OnDutyRequest, error)
 	GetPeriod(ctx context.Context, id int64) (Period, error)
 	GetPeriodForUpdate(ctx context.Context, id int64) (Period, error)

@@ -125,6 +125,215 @@ func (q *Queries) GetActiveSubstitutionsBySectionAndDay(ctx context.Context, arg
 	return items, nil
 }
 
+const getActiveSubstitutionsToday = `-- name: GetActiveSubstitutionsToday :many
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
+       sec.name as section_name, dept.name as department_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+JOIN sections sec ON p.section_id = sec.id
+JOIN departments dept ON sec.department_id = dept.id
+WHERE s.substitution_date = CURRENT_DATE
+ORDER BY p.period_number
+`
+
+type GetActiveSubstitutionsTodayRow struct {
+	ID                    int64              `json:"id"`
+	PeriodID              int64              `json:"period_id"`
+	AbsentTeacherID       int64              `json:"absent_teacher_id"`
+	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	PeriodNumber          int32              `json:"period_number"`
+	Venue                 string             `json:"venue"`
+	SectionID             int64              `json:"section_id"`
+	DayOrderID            int32              `json:"day_order_id"`
+	SubjectName           string             `json:"subject_name"`
+	AbsentTeacherName     string             `json:"absent_teacher_name"`
+	SubstituteTeacherName string             `json:"substitute_teacher_name"`
+	SectionName           string             `json:"section_name"`
+	DepartmentName        string             `json:"department_name"`
+}
+
+func (q *Queries) GetActiveSubstitutionsToday(ctx context.Context) ([]GetActiveSubstitutionsTodayRow, error) {
+	rows, err := q.db.Query(ctx, getActiveSubstitutionsToday)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetActiveSubstitutionsTodayRow{}
+	for rows.Next() {
+		var i GetActiveSubstitutionsTodayRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PeriodID,
+			&i.AbsentTeacherID,
+			&i.SubstituteTeacherID,
+			&i.SubstitutionDate,
+			&i.CreatedAt,
+			&i.PeriodNumber,
+			&i.Venue,
+			&i.SectionID,
+			&i.DayOrderID,
+			&i.SubjectName,
+			&i.AbsentTeacherName,
+			&i.SubstituteTeacherName,
+			&i.SectionName,
+			&i.DepartmentName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getMyActiveSubstitutionsAsStudent = `-- name: GetMyActiveSubstitutionsAsStudent :many
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
+       sec.name as section_name, dept.name as department_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+JOIN sections sec ON p.section_id = sec.id
+JOIN departments dept ON sec.department_id = dept.id
+WHERE s.substitution_date = CURRENT_DATE 
+AND p.section_id = $1
+ORDER BY p.period_number
+`
+
+type GetMyActiveSubstitutionsAsStudentRow struct {
+	ID                    int64              `json:"id"`
+	PeriodID              int64              `json:"period_id"`
+	AbsentTeacherID       int64              `json:"absent_teacher_id"`
+	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	PeriodNumber          int32              `json:"period_number"`
+	Venue                 string             `json:"venue"`
+	SectionID             int64              `json:"section_id"`
+	DayOrderID            int32              `json:"day_order_id"`
+	SubjectName           string             `json:"subject_name"`
+	AbsentTeacherName     string             `json:"absent_teacher_name"`
+	SubstituteTeacherName string             `json:"substitute_teacher_name"`
+	SectionName           string             `json:"section_name"`
+	DepartmentName        string             `json:"department_name"`
+}
+
+func (q *Queries) GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID int64) ([]GetMyActiveSubstitutionsAsStudentRow, error) {
+	rows, err := q.db.Query(ctx, getMyActiveSubstitutionsAsStudent, sectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetMyActiveSubstitutionsAsStudentRow{}
+	for rows.Next() {
+		var i GetMyActiveSubstitutionsAsStudentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PeriodID,
+			&i.AbsentTeacherID,
+			&i.SubstituteTeacherID,
+			&i.SubstitutionDate,
+			&i.CreatedAt,
+			&i.PeriodNumber,
+			&i.Venue,
+			&i.SectionID,
+			&i.DayOrderID,
+			&i.SubjectName,
+			&i.AbsentTeacherName,
+			&i.SubstituteTeacherName,
+			&i.SectionName,
+			&i.DepartmentName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getMyActiveSubstitutionsAsTeacher = `-- name: GetMyActiveSubstitutionsAsTeacher :many
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
+       sec.name as section_name, dept.name as department_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+JOIN sections sec ON p.section_id = sec.id
+JOIN departments dept ON sec.department_id = dept.id
+WHERE s.substitution_date = CURRENT_DATE 
+AND (s.absent_teacher_id = $1 OR s.substitute_teacher_id = $1)
+ORDER BY p.period_number
+`
+
+type GetMyActiveSubstitutionsAsTeacherRow struct {
+	ID                    int64              `json:"id"`
+	PeriodID              int64              `json:"period_id"`
+	AbsentTeacherID       int64              `json:"absent_teacher_id"`
+	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	PeriodNumber          int32              `json:"period_number"`
+	Venue                 string             `json:"venue"`
+	SectionID             int64              `json:"section_id"`
+	DayOrderID            int32              `json:"day_order_id"`
+	SubjectName           string             `json:"subject_name"`
+	AbsentTeacherName     string             `json:"absent_teacher_name"`
+	SubstituteTeacherName string             `json:"substitute_teacher_name"`
+	SectionName           string             `json:"section_name"`
+	DepartmentName        string             `json:"department_name"`
+}
+
+func (q *Queries) GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID int64) ([]GetMyActiveSubstitutionsAsTeacherRow, error) {
+	rows, err := q.db.Query(ctx, getMyActiveSubstitutionsAsTeacher, absentTeacherID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetMyActiveSubstitutionsAsTeacherRow{}
+	for rows.Next() {
+		var i GetMyActiveSubstitutionsAsTeacherRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PeriodID,
+			&i.AbsentTeacherID,
+			&i.SubstituteTeacherID,
+			&i.SubstitutionDate,
+			&i.CreatedAt,
+			&i.PeriodNumber,
+			&i.Venue,
+			&i.SectionID,
+			&i.DayOrderID,
+			&i.SubjectName,
+			&i.AbsentTeacherName,
+			&i.SubstituteTeacherName,
+			&i.SectionName,
+			&i.DepartmentName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getSubstitution = `-- name: GetSubstitution :one
 SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at FROM substitutions WHERE id = $1 LIMIT 1
 `

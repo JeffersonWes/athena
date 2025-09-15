@@ -11,7 +11,7 @@ func JWTAuth(jwtManager *auth.JWTManager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authHeader := r.Header.Get("Authorization")
-			
+
 			tokenString, err := jwtManager.ExtractTokenFromHeader(authHeader)
 			if err != nil {
 				auth.WriteErrorResponse(w, http.StatusUnauthorized, "Invalid authorization header")
@@ -81,7 +81,7 @@ func PasetoAuth(pasetoManager *auth.PasetoManager) func(http.Handler) http.Handl
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authHeader := r.Header.Get("Authorization")
-			
+
 			tokenString, err := pasetoManager.ExtractTokenFromHeader(authHeader)
 			if err != nil {
 				auth.WriteErrorResponse(w, http.StatusUnauthorized, "Invalid authorization header")
@@ -94,12 +94,8 @@ func PasetoAuth(pasetoManager *auth.PasetoManager) func(http.Handler) http.Handl
 				return
 			}
 
-			// Add user info to context
-			ctx := context.WithValue(r.Context(), auth.UserIDKey, claims.UserID)
-			ctx = context.WithValue(ctx, auth.UserEmailKey, claims.Email)
-			ctx = context.WithValue(ctx, auth.UserRoleKey, claims.Role)
-			ctx = context.WithValue(ctx, auth.DepartmentIDKey, claims.DepartmentID)
-			ctx = context.WithValue(ctx, auth.SectionIDKey, claims.SectionID)
+			// Add complete claims object to context under "user" key
+			ctx := context.WithValue(r.Context(), "user", claims)
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

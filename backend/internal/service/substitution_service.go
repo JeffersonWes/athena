@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
-	"github.com/pratikab/athena/backend/db/sqlc"
+	db "github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/repository"
 )
 
@@ -18,15 +19,15 @@ type SubstitutionService struct {
 }
 
 type SubstitutionEvent struct {
-	Type         string    `json:"type"`
-	SubstitutionID int64   `json:"substitution_id"`
-	SectionID    int64     `json:"section_id"`
-	DayOrderID   int32     `json:"day_order_id"`
-	PeriodNumber int32     `json:"period_number"`
-	SubjectName  string    `json:"subject_name"`
-	AbsentTeacher string   `json:"absent_teacher"`
-	SubstituteTeacher string `json:"substitute_teacher"`
-	Timestamp    time.Time `json:"timestamp"`
+	Type              string    `json:"type"`
+	SubstitutionID    int64     `json:"substitution_id"`
+	SectionID         int64     `json:"section_id"`
+	DayOrderID        int32     `json:"day_order_id"`
+	PeriodNumber      int32     `json:"period_number"`
+	SubjectName       string    `json:"subject_name"`
+	AbsentTeacher     string    `json:"absent_teacher"`
+	SubstituteTeacher string    `json:"substitute_teacher"`
+	Timestamp         time.Time `json:"timestamp"`
 }
 
 func NewSubstitutionService(repo *repository.Repository, natsConn *nats.Conn) *SubstitutionService {
@@ -191,6 +192,26 @@ func (s *SubstitutionService) GetActiveSubstitutionsBySectionAndDay(ctx context.
 		SectionID:  sectionID,
 		DayOrderID: dayOrderID,
 	}
-	
+
 	return s.repo.GetQueries().GetActiveSubstitutionsBySectionAndDay(ctx, params)
+}
+
+// GetActiveSubstitutionsToday gets all active substitutions for today (admin only)
+func (s *SubstitutionService) GetActiveSubstitutionsToday(ctx context.Context) ([]db.GetActiveSubstitutionsTodayRow, error) {
+	return s.repo.GetQueries().GetActiveSubstitutionsToday(ctx)
+}
+
+// GetMyActiveSubstitutions gets active substitutions for the authenticated user
+func (s *SubstitutionService) GetMyActiveSubstitutions(ctx context.Context, claims *auth.PasetoClaims) (interface{}, error) {
+	// Check user role to determine which substitutions to return
+	if claims.Role == "student" {
+		// For students, return substitutions affecting their section
+		if claims.SectionID == nil {
+			return []interface{}{}, nil // No section assigned
+		}
+		return s.repo.GetQueries().GetMyActiveSubstitutionsAsStudent(ctx, *claims.SectionID)
+	} else {
+		// For teachers and admins, return substitutions they are involved in
+		return s.repo.GetQueries().GetMyActiveSubstitutionsAsTeacher(ctx, claims.UserID)
+	}
 }

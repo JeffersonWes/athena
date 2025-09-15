@@ -101,6 +101,7 @@ services:
       - MINIO_ACCESS_KEY=minioadmin
       - MINIO_SECRET_KEY=minioadmin123
       - MINIO_BUCKET=acadsync-documents
+      - MINIO_USE_SSL=false
       - JWT_SECRET=your-super-secret-jwt-key-change-in-production
       - PASETO_ACCESS_TOKEN_EXPIRATION=15m
       - PASETO_REFRESH_TOKEN_EXPIRATION=7d

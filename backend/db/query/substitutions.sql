@@ -49,3 +49,47 @@ DELETE FROM substitutions WHERE id = $1;
 
 -- name: CountSubstitutions :one
 SELECT COUNT(*) FROM substitutions;
+
+-- name: GetActiveSubstitutionsToday :many
+SELECT s.*, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
+       sec.name as section_name, dept.name as department_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+JOIN sections sec ON p.section_id = sec.id
+JOIN departments dept ON sec.department_id = dept.id
+WHERE s.substitution_date = CURRENT_DATE
+ORDER BY p.period_number;
+
+-- name: GetMyActiveSubstitutionsAsTeacher :many
+SELECT s.*, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
+       sec.name as section_name, dept.name as department_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+JOIN sections sec ON p.section_id = sec.id
+JOIN departments dept ON sec.department_id = dept.id
+WHERE s.substitution_date = CURRENT_DATE 
+AND (s.absent_teacher_id = $1 OR s.substitute_teacher_id = $1)
+ORDER BY p.period_number;
+
+-- name: GetMyActiveSubstitutionsAsStudent :many
+SELECT s.*, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+       absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
+       sec.name as section_name, dept.name as department_name
+FROM substitutions s
+JOIN periods p ON s.period_id = p.id
+JOIN subjects sub ON p.subject_id = sub.id
+JOIN users absent ON s.absent_teacher_id = absent.id
+JOIN users substitute ON s.substitute_teacher_id = substitute.id
+JOIN sections sec ON p.section_id = sec.id
+JOIN departments dept ON sec.department_id = dept.id
+WHERE s.substitution_date = CURRENT_DATE 
+AND p.section_id = $1
+ORDER BY p.period_number;

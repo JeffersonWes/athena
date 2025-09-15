@@ -472,12 +472,41 @@ Body:
 
 ### Step 18: Get Active Substitutions
 
+#### Step 18.1: Get My Active Substitutions (Recommended)
+
+**GET** `{{base_url}}/api/v1/substitutions/active/my`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+This endpoint automatically returns:
+- For **students**: Substitutions affecting their section for today
+- For **teachers**: Substitutions they are involved in (as absent or substitute teacher) for today
+- For **admins**: All substitutions they are involved in for today
+
+#### Step 18.2: Get All Active Substitutions Today (Admin/Teachers)
+
+**GET** `{{base_url}}/api/v1/substitutions/active/today`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+Returns all active substitutions for today with complete details including section and department information.
+
+#### Step 18.3: Get Active Substitutions by Section and Day (Legacy)
+
 **GET** `{{base_url}}/api/v1/substitutions/active/{{section_id}}/{{day_order_id}}`
 
 Headers:
 ```
 Authorization: Bearer {{auth_token}}
 ```
+
+**Note**: This endpoint is kept for backward compatibility but the new endpoints above are recommended for better user experience.
 
 ---
 

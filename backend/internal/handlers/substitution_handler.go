@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
+	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/service"
 )
 
@@ -81,6 +82,38 @@ func (h *SubstitutionHandler) GetActiveSubstitutions(w http.ResponseWriter, r *h
 	dayOrderID := int32(dayOrderID64)
 
 	substitutions, err := h.service.GetActiveSubstitutionsBySectionAndDay(r.Context(), sectionID, dayOrderID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(substitutions)
+}
+
+func (h *SubstitutionHandler) GetActiveSubstitutionsToday(w http.ResponseWriter, r *http.Request) {
+	substitutions, err := h.service.GetActiveSubstitutionsToday(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(substitutions)
+}
+
+func (h *SubstitutionHandler) GetMyActiveSubstitutions(w http.ResponseWriter, r *http.Request) {
+	// Get user from context (set by auth middleware)
+	claims, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// This endpoint will be used by both teachers and students
+	// Teachers see substitutions they are involved in
+	// Students see substitutions affecting their section
+	substitutions, err := h.service.GetMyActiveSubstitutions(r.Context(), claims)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

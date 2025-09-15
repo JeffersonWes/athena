@@ -253,8 +253,11 @@ func setupRouter(
 
 		// Substitution routes (teachers and admins)
 		r.Route("/substitutions", func(r chi.Router) {
+			r.Use(custommiddleware.PasetoAuth(pasetoManager))
 			r.With(custommiddleware.RequireTeacher()).Post("/", substitutionHandler.CreateSubstitution)
 			r.Get("/active/{section_id}/{day_order_id}", substitutionHandler.GetActiveSubstitutions)
+			r.Get("/active/today", substitutionHandler.GetActiveSubstitutionsToday)
+			r.Get("/active/my", substitutionHandler.GetMyActiveSubstitutions)
 		})
 
 		// On-duty request routes
@@ -274,6 +277,7 @@ func setupRouter(
 
 		// File upload routes
 		r.Route("/files", func(r chi.Router) {
+			r.Use(custommiddleware.PasetoAuth(pasetoManager))
 			r.Post("/upload-url", fileHandler.GenerateUploadURL)
 			r.Get("/download/{fileKey}", fileHandler.GenerateDownloadURL)
 			r.Get("/", fileHandler.ListUserFiles)
