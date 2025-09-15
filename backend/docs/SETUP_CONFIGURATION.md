@@ -6,7 +6,7 @@
 - Go 1.21+
 - PostgreSQL 14+
 - Redis 6+
-- MinIO (for file storage)
+- Google Cloud Storage (for file storage)
 - NATS (for real-time messaging)
 
 ### Environment Setup
@@ -26,12 +26,11 @@ PASETO_REFRESH_TOKEN_EXPIRATION=168h
 REDIS_URL=redis://localhost:6379
 NATS_URL=nats://localhost:4222
 
-# MinIO Configuration
-MINIO_ENDPOINT=localhost:9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET=acadsync-documents
-MINIO_USE_SSL=false
+# Google Cloud Storage Configuration
+GCS_BUCKET=acadsync-documents
+GCS_PROJECT_ID=your-gcp-project-id
+GCS_CREDENTIALS_PATH=/path/to/your/service-account-key.json
+GCS_SIGNED_URL_EXPIRATION=15m
 
 # Rate Limiting
 RATE_LIMIT_REQUESTS=100
@@ -77,16 +76,6 @@ docker run --name acadsync-postgres \
 docker run --name acadsync-redis \
   -p 6379:6379 \
   -d redis:6-alpine
-```
-
-#### MinIO
-```bash
-docker run --name acadsync-minio \
-  -p 9000:9000 \
-  -p 9001:9001 \
-  -e MINIO_ROOT_USER=minioadmin \
-  -e MINIO_ROOT_PASSWORD=minioadmin \
-  -d minio/minio server /data --console-address ":9001"
 ```
 
 #### NATS
@@ -183,13 +172,13 @@ make dev
 ## 📁 File Upload System
 
 ### Pre-signed URL Architecture
-Files are uploaded directly from Flutter to MinIO using pre-signed URLs, bypassing the backend for better performance.
+Files are uploaded directly from Flutter to Google Cloud Storage using pre-signed URLs, bypassing the backend for better performance.
 
 #### Upload Flow
 1. **Request Upload URL**: Flutter app requests pre-signed URL from backend
 2. **File Validation**: Backend validates file type, size, and category
 3. **URL Generation**: Backend generates time-limited pre-signed URL
-4. **Direct Upload**: Flutter uploads directly to MinIO using the URL
+4. **Direct Upload**: Flutter uploads directly to Google Cloud Storage using the URL
 5. **Completion**: File is available for download via backend
 
 #### Supported Categories
@@ -327,7 +316,8 @@ gcloud run domain-mappings create \
 DATABASE_URL=postgres://user:pass@/acadsync?host=/cloudsql/PROJECT:REGION:INSTANCE
 JWT_SECRET=production-secret-key
 REDIS_URL=redis://redis-instance:6379
-MINIO_ENDPOINT=storage.googleapis.com
+GCS_BUCKET=acadsync-documents
+GCS_PROJECT_ID=your-gcp-project-id
 PORT=8080
 ```
 
@@ -376,3 +366,46 @@ PORT=8080
 - Prepared statements
 - Role-based access control
 - Audit logging
+
+## Migration from MinIO
+
+If you're migrating from a previous MinIO setup:
+
+1. **Export existing files from MinIO**
+   ```bash
+   mc mirror minio/acadsync-documents ./backup/
+   ```
+
+2. **Upload to GCS**
+   ```bash
+   gsutil -m cp -r ./backup/* gs://your-gcs-bucket/
+   ```
+
+3. **Update database file references if needed**
+   - File paths may need to be updated in your database
+   - Update any hardcoded MinIO URLs to use the new GCS signed URLs
+
+4. **Remove MinIO configuration**
+   - Remove MinIO environment variables
+   - Update docker-compose.yml to remove MinIO services
+   - Clean up unused MinIO volumes
+
+## Security Best Practices
+
+1. **Service Account Security**
+   - Use least privilege principle
+   - Rotate service account keys regularly
+   - Use IAM conditions for additional security
+
+2. **Bucket Security**
+   - Enable uniform bucket-level access
+   - Set up proper lifecycle policies
+   - Enable audit logging
+
+3. **Network Security**
+   - Use VPC endpoints where possible
+   - Implement proper firewall rules
+   - Use HTTPS for all communications
+
+For more detailed API documentation, see [API_ENDPOINTS.md](./API_ENDPOINTS.md).
+For testing instructions, see [TESTING_GUIDE.md](./TESTING_GUIDE.md).

@@ -65,11 +65,11 @@ func main() {
 	}
 
 	// Initialize file service
-	fileService, err := service.NewFileService(cfg.MinIOEndpoint, cfg.MinIOAccessKey, cfg.MinIOSecretKey, cfg.MinIOBucket, cfg.MinIOUseSSL)
+	fileService, err := service.NewFileService(context.Background(), cfg.GCSBucket, cfg.GCSProjectID, cfg.GCSCredentialsPath)
 	if err != nil {
 		log.Fatal("Failed to initialize file service:", err)
 	} else {
-		log.Println("Successfully connected to MinIO")
+		log.Println("Successfully connected to Google Cloud Storage")
 	}
 
 	// Initialize JWT manager (keeping for backward compatibility)

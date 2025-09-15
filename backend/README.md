@@ -35,9 +35,9 @@ AcadSync is a production-ready backend system that powers academic management fo
 - **📊 Connection Monitoring**: WebSocket connection statistics and health monitoring
 
 ### File Management
-- **📁 Pre-signed URL Uploads**: Direct Flutter-to-MinIO uploads without backend bottleneck
+- **📁 Pre-signed URL Uploads**: Direct Flutter-to-Google Cloud Storage uploads without backend bottleneck
 - **🔒 Secure File Handling**: Category-based size limits and type validation
-- **☁️ Cloud Storage Ready**: MinIO integration with GCP compatibility
+- **☁️ Cloud Storage Ready**: Google Cloud Storage integration with GCP compatibility
 - **🦠 Virus Scanning**: Ready for integration with security scanning services
 
 ### Production Features
@@ -52,7 +52,7 @@ AcadSync is a production-ready backend system that powers academic management fo
 - Go 1.21+
 - PostgreSQL 14+
 - Redis 6+
-- MinIO (for file storage)
+- Google Cloud Storage (for file storage)
 - NATS (for real-time messaging)
 
 ### 1. Clone & Setup
@@ -123,7 +123,7 @@ Follow our comprehensive **23-step testing guide** to verify all functionality:
 - **Backend**: Go 1.21+ with Chi router
 - **Database**: PostgreSQL with sqlc for type-safe queries
 - **Cache**: Redis for rate limiting and session management
-- **Storage**: MinIO for file uploads with pre-signed URLs
+- **Storage**: Google Cloud Storage for file uploads
 - **Messaging**: NATS for real-time notifications
 - **Authentication**: Paseto v4 tokens with role-based access control
 
@@ -182,7 +182,7 @@ ws.onmessage = (event) => {
 ```bash
 # 1. Request upload URL
 POST /api/v1/files/upload-url
-# 2. Upload directly to MinIO
+# 2. Upload directly to Google Cloud Storage
 PUT <pre-signed-url>
 # 3. File ready for download
 GET /api/v1/files/download/<file-key>

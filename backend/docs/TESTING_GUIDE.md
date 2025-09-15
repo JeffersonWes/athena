@@ -6,9 +6,31 @@ This guide provides step-by-step instructions for testing all AcadSync backend A
 
 1. **Postman** installed and configured
 2. **Backend server** running on `http://localhost:8080`
-3. **Environment variables** set up in Postman:
+3. **Google Cloud Storage** bucket set up and configured
+4. **Environment variables** set up in Postman:
    - `base_url`: `http://localhost:8080`
    - Other variables will be set automatically via test scripts
+
+## 🔧 GCS Setup for Testing
+
+Before running file upload tests, ensure your Google Cloud Storage is properly configured:
+
+1. **Create GCS Bucket**:
+   ```bash
+   gsutil mb gs://acadsync-documents-test
+   ```
+
+2. **Set Environment Variables**:
+   ```env
+   GCS_BUCKET=acadsync-documents-test
+   GCS_PROJECT_ID=your-test-project-id
+   GCS_CREDENTIALS_PATH=/path/to/test-service-account-key.json
+   ```
+
+3. **Verify Bucket Access**:
+   ```bash
+   gsutil ls gs://acadsync-documents-test
+   ```
 
 ## 🚀 Testing Steps
 
@@ -537,25 +559,26 @@ if (pm.response.code === 200) {
     const response = pm.response.json();
     pm.environment.set("file_key", response.file_key);
     pm.environment.set("upload_url", response.upload_url);
+    console.log("Upload URL expires at:", response.expires_at);
 }
 ```
 
-#### Step 19.2: Upload File to MinIO
+#### Step 19.2: Upload File to Google Cloud Storage
 
 **PUT** `{{upload_url}}`
 
 Headers:
 ```
-(No headers needed - remove Content-Type)
+Content-Type: application/pdf
 ```
 
 Body: 
 1. Select "Binary" in Postman
 2. Choose "Select File" and upload a PDF file
-3. **Important**: Do NOT add any headers including Content-Type
-4. **Critical**: Set Authorization to "No Auth" for this request
+3. **Important**: Set Content-Type header to match what was specified in upload URL generation
+4. **Critical**: Set Authorization to "No Auth" for this request (signed URL handles authentication)
 
-**Note**: Pre-signed URLs work without additional headers. Adding Content-Type or Authorization headers will cause signature mismatch errors. MinIO will automatically detect the content type from the file.
+**Note**: GCS signed URLs require the exact Content-Type header that was specified during URL generation. The upload will fail if Content-Type doesn't match exactly.
 
 #### Step 19.3: Generate Download URL
 
@@ -566,16 +589,71 @@ Headers:
 Authorization: Bearer {{auth_token}}
 ```
 
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    console.log("Download URL:", response.download_url);
+    console.log("Expires in:", response.expires_in, "seconds");
+}
+```
+
 #### Step 19.4: List User Files
 
-**GET** `{{base_url}}/api/v1/files`
+**GET** `{{base_url}}/api/v1/files?category=documents`
 
 Headers:
 ```
 Authorization: Bearer {{auth_token}}
 ```
 
-#### Step 19.5: Delete File
+Expected Response:
+```json
+{
+  "files": [
+    {
+      "key": "documents/1/1642234567_test-document.pdf",
+      "name": "test-document.pdf",
+      "size": 1024576,
+      "last_modified": "2024-01-15T10:30:00Z",
+      "download_url": "https://storage.googleapis.com/acadsync-documents/..."
+    }
+  ]
+}
+```
+
+#### Step 19.5: Test Different File Categories
+
+Test uploads for different categories with their respective size limits:
+
+**Profile Images** (5MB limit):
+```json
+{
+  "filename": "profile.jpg",
+  "category": "profile",
+  "content_type": "image/jpeg"
+}
+```
+
+**On-Duty Documents** (10MB limit):
+```json
+{
+  "filename": "medical-certificate.pdf",
+  "category": "on_duty",
+  "content_type": "application/pdf"
+}
+```
+
+**Substitution Files** (10MB limit):
+```json
+{
+  "filename": "lesson-plan.docx",
+  "category": "substitution",
+  "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+}
+```
+
+#### Step 19.6: Delete File
 
 **DELETE** `{{base_url}}/api/v1/files/{{file_key}}`
 
@@ -583,6 +661,8 @@ Headers:
 ```
 Authorization: Bearer {{auth_token}}
 ```
+
+Expected: 204 No Content
 
 ---
 
@@ -615,10 +695,12 @@ Body:
 {
   "tutor_id": {{teacher_id}},
   "hod_id": {{teacher_id}},
-  "document_url": "http://localhost:9000/acadsync-documents/on_duty/user_1/medical-cert.pdf",
+  "document_url": "{{file_key}}",
   "reason": "Medical appointment - urgent consultation required"
 }
 ```
+
+**Note**: Use the `file_key` from Step 19 instead of hardcoded MinIO URL.
 
 **Test Script**:
 ```javascript
@@ -768,16 +850,14 @@ Body with large file:
 {
   "filename": "large-file.pdf",
   "category": "profile",
-  "content_type": "application/pdf",
-  "size": 10485760
+  "content_type": "application/pdf"
 }
 ```
 
 Expected (profile limit 5MB):
 ```json
 {
-  "error": "File size exceeds limit for category 'profile': maximum 5MB allowed",
-  "code": "FILE_SIZE_EXCEEDED"
+  "error": "file size 10485760 bytes exceeds maximum allowed size 5242880 bytes"
 }
 ```
 
@@ -797,10 +877,18 @@ Body:
 Expected:
 ```json
 {
-  "error": "File type not allowed: .exe files are not permitted",
-  "code": "INVALID_FILE_TYPE"
+  "error": "file extension .exe is not allowed"
 }
 ```
+
+#### Step 25.4: GCS Access Testing
+
+Test with invalid credentials or bucket access:
+
+Expected errors:
+- `failed to access bucket`: Bucket doesn't exist or no permissions
+- `failed to generate signed URL`: Service account lacks proper permissions
+- `file not found`: Attempting to download non-existent file
 
 ---
 
@@ -843,16 +931,17 @@ After completing all steps, you should have tested:
 - ✅ Authentication & Authorization
 - ✅ User Management (Admin, Teacher, Student)
 - ✅ Department & Section Management
-- ✅ Subject Management (NEW)
+- ✅ Subject Management
 - ✅ Day Order Management
-- ✅ Period Management (NEW)
+- ✅ Period Management
 - ✅ Substitution Workflow
 - ✅ On-Duty Request Workflow
-- ✅ File Upload/Download System
+- ✅ **Google Cloud Storage File Upload/Download System**
 - ✅ WebSocket Real-time Communication
 - ✅ Rate Limiting
 - ✅ Error Handling
 - ✅ Token Lifecycle Management
+- ✅ **GCS Integration Testing**
 
 ## 🔧 Troubleshooting
 
@@ -863,11 +952,19 @@ After completing all steps, you should have tested:
 3. **Rate Limit Exceeded**: Wait for rate limit window to reset
 4. **File Upload Fails**: Check file size and type restrictions
 5. **WebSocket Connection Fails**: Verify token is valid and properly formatted
-6. **File Upload 403 Signature Mismatch**: 
+6. **GCS Upload 403 SignatureDoesNotMatch**: 
    - Ensure Content-Type header in upload request matches exactly what was specified in upload URL generation
    - Use the exact upload URL returned from the API without modification
    - Make sure file is selected as "Binary" in Postman body
-   - Verify MinIO server is running and accessible
+   - Verify GCS service account has proper permissions
+7. **GCS Bucket Access Denied**:
+   - Check if bucket exists and is accessible
+   - Verify service account has `storage.admin` role
+   - Ensure `GCS_CREDENTIALS_PATH` points to valid service account key
+8. **File Download 404**:
+   - Verify file was uploaded successfully
+   - Check if file key is correct
+   - Ensure file hasn't been deleted
 
 ### Environment Variables Check:
 
@@ -884,3 +981,29 @@ Ensure these variables are set in Postman:
 - `day_order_id`
 - `on_duty_id`
 - `file_key`
+- `upload_url`
+
+### GCS-Specific Troubleshooting:
+
+1. **Service Account Setup**:
+   ```bash
+   # Verify service account has correct permissions
+   gcloud projects get-iam-policy YOUR_PROJECT_ID
+   ```
+
+2. **Bucket Permissions**:
+   ```bash
+   # Check bucket IAM permissions
+   gsutil iam get gs://your-bucket-name
+   ```
+
+3. **Signed URL Generation**:
+   - Ensure system clock is synchronized
+   - Verify service account key is not expired
+   - Check if bucket has uniform bucket-level access enabled
+
+4. **File Upload Debugging**:
+   ```bash
+   # Test direct upload to GCS
+   gsutil cp test-file.pdf gs://your-bucket-name/test/
+   ```

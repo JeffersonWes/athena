@@ -142,19 +142,19 @@ func (h *FileHandler) ListUserFiles(w http.ResponseWriter, r *http.Request) {
 	files := make([]FileInfo, len(objects))
 	for i, obj := range objects {
 		// Generate download URL for each file
-		downloadURL, _ := h.fileService.GeneratePreSignedDownloadURL(r.Context(), obj.Key, time.Hour)
-		
+		downloadURL, _ := h.fileService.GeneratePreSignedDownloadURL(r.Context(), obj.Name, time.Hour)
+
 		// Extract filename from key (get part after last slash)
-		filename := obj.Key
-		if lastSlash := strings.LastIndex(obj.Key, "/"); lastSlash != -1 {
-			filename = obj.Key[lastSlash+1:]
+		filename := obj.Name
+		if lastSlash := strings.LastIndex(obj.Name, "/"); lastSlash != -1 {
+			filename = obj.Name[lastSlash+1:]
 		}
-		
+
 		files[i] = FileInfo{
-			Key:          obj.Key,
+			Key:          obj.Name,
 			Name:         filename,
 			Size:         obj.Size,
-			LastModified: obj.LastModified,
+			LastModified: obj.Updated,
 			DownloadURL:  downloadURL,
 		}
 	}

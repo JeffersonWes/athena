@@ -19,12 +19,11 @@ type Config struct {
 	// NATS
 	NATSURL string
 
-	// MinIO
-	MinIOEndpoint  string
-	MinIOAccessKey string
-	MinIOSecretKey string
-	MinIOBucket    string
-	MinIOUseSSL    bool
+	// Google Cloud Storage
+	GCSBucket              string
+	GCSCredentialsPath     string
+	GCSProjectID           string
+	GCSSignedURLExpiration time.Duration
 
 	// JWT
 	JWTSecret     string
@@ -46,11 +45,10 @@ func Load() *Config {
 		RedisURL:    getEnv("REDIS_URL", "redis://localhost:6379"),
 		NATSURL:     getEnv("NATS_URL", "nats://localhost:4222"),
 
-		MinIOEndpoint:  getEnv("MINIO_ENDPOINT", "localhost:9000"),
-		MinIOAccessKey: getEnv("MINIO_ACCESS_KEY", "minioadmin"),
-		MinIOSecretKey: getEnv("MINIO_SECRET_KEY", "minioadmin123"),
-		MinIOBucket:    getEnv("MINIO_BUCKET", "acadsync-documents"),
-		MinIOUseSSL:    getBoolEnv("MINIO_USE_SSL", false),
+		GCSBucket:              getEnv("GCS_BUCKET", "acadsync-documents"),
+		GCSCredentialsPath:     getEnv("GCS_CREDENTIALS_PATH", ""),
+		GCSProjectID:           getEnv("GCS_PROJECT_ID", ""),
+		GCSSignedURLExpiration: getDurationEnv("GCS_SIGNED_URL_EXPIRATION", "15m"),
 
 		JWTSecret:     getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
 		JWTExpiration: getDurationEnv("JWT_EXPIRATION", "24h"),
