@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/service"
 )
@@ -88,7 +87,8 @@ func (h *FileHandler) GenerateDownloadURL(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	fileKey := chi.URLParam(r, "fileKey")
+	// Extract file key from the wildcard route (remove "/download/" prefix)
+	fileKey := strings.TrimPrefix(r.URL.Path, "/api/v1/files/download/")
 	if fileKey == "" {
 		http.Error(w, "File key is required", http.StatusBadRequest)
 		return
@@ -176,7 +176,8 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fileKey := chi.URLParam(r, "fileKey")
+	// Extract file key from the wildcard route
+	fileKey := strings.TrimPrefix(r.URL.Path, "/api/v1/files/")
 	if fileKey == "" {
 		http.Error(w, "File key is required", http.StatusBadRequest)
 		return

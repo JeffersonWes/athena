@@ -29,8 +29,11 @@ WORKDIR /root/
 # Copy the binary from builder stage
 COPY --from=builder /app/main .
 
-# Create logs directory
-RUN mkdir -p /app/logs
+# Copy .env file
+COPY .env .
+
+# Create logs and credentials directories
+RUN mkdir -p /app/logs /app/credentials
 
 # Expose port
 EXPOSE 8080

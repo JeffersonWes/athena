@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/go-redis/redis/v8"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 	"github.com/nats-io/nats.go"
 	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/config"
@@ -24,6 +25,11 @@ import (
 )
 
 func main() {
+	// Load environment variables from .env file
+	if err := godotenv.Load(); err != nil {
+		log.Printf("Warning: Could not load .env file: %v", err)
+	}
+
 	// Load configuration
 	cfg := config.Load()
 
@@ -279,9 +285,9 @@ func setupRouter(
 		r.Route("/files", func(r chi.Router) {
 			r.Use(custommiddleware.PasetoAuth(pasetoManager))
 			r.Post("/upload-url", fileHandler.GenerateUploadURL)
-			r.Get("/download/{fileKey}", fileHandler.GenerateDownloadURL)
+			r.Get("/download/*", fileHandler.GenerateDownloadURL)
 			r.Get("/", fileHandler.ListUserFiles)
-			r.Delete("/{fileKey}", fileHandler.DeleteFile)
+			r.Delete("/*", fileHandler.DeleteFile)
 		})
 
 		// WebSocket stats (admin only)

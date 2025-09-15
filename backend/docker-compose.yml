@@ -5,9 +5,9 @@ services:
     image: postgres:17-alpine
     container_name: acadsync_postgres
     environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: secret
-      POSTGRES_DB: acadsync
+      POSTGRES_USER: ${POSTGRES_USER:-root}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+      POSTGRES_DB: ${POSTGRES_DB:-acadsync}
     ports:
       - "5432:5432"
     volumes:
@@ -57,13 +57,21 @@ services:
       dockerfile: Dockerfile
     container_name: acadsync_api
     environment:
-      - DATABASE_URL=postgresql://root:secret@postgres:5432/acadsync?sslmode=disable
-      - REDIS_URL=redis://redis:6379
-      - NATS_URL=nats://nats:4222
-      - JWT_SECRET=your-super-secret-jwt-key-change-in-production
-      - PASETO_ACCESS_TOKEN_EXPIRATION=15m
-      - PASETO_REFRESH_TOKEN_EXPIRATION=7d
-      - PORT=8080
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-root}:${POSTGRES_PASSWORD:-secret}@postgres:5432/${POSTGRES_DB:-acadsync}?sslmode=disable
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - NATS_URL=${NATS_URL:-nats://nats:4222}
+      - GCS_BUCKET=${GCS_BUCKET}
+      - GCS_PROJECT_ID=${GCS_PROJECT_ID}
+      - GCS_CREDENTIALS_PATH=${GCS_CREDENTIALS_PATH}
+      - GCS_SIGNED_URL_EXPIRATION=${GCS_SIGNED_URL_EXPIRATION:-15m}
+      - GOOGLE_APPLICATION_CREDENTIALS=${GOOGLE_APPLICATION_CREDENTIALS}
+      - JWT_SECRET=${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      - JWT_EXPIRATION=${JWT_EXPIRATION:-24h}
+      - PASETO_ACCESS_TOKEN_EXPIRATION=${PASETO_ACCESS_TOKEN_EXPIRATION:-15m}
+      - PASETO_REFRESH_TOKEN_EXPIRATION=${PASETO_REFRESH_TOKEN_EXPIRATION:-7d}
+      - RATE_LIMIT_REQUESTS=${RATE_LIMIT_REQUESTS:-100}
+      - RATE_LIMIT_WINDOW=${RATE_LIMIT_WINDOW:-1h}
+      - PORT=${PORT:-8080}
     ports:
       - "8080:8080"
     depends_on:
@@ -77,6 +85,7 @@ services:
       - acadsync_network
     volumes:
       - ./logs:/app/logs
+      - /Users/jefferson/acadsync-service-account-key.json:/app/credentials/service-account-key.json:ro
     restart: unless-stopped
 
 volumes:
