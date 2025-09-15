@@ -124,3 +124,22 @@ func (s *OnDutyService) RejectRequest(ctx context.Context, requestID int64, user
 
 	return s.repo.GetQueries().UpdateOnDutyRequestStatus(ctx, params)
 }
+
+// ListAllOnDutyRequests lists all on-duty requests with pagination
+func (s *OnDutyService) ListAllOnDutyRequests(ctx context.Context, limit, offset int32) ([]db.OnDutyRequest, error) {
+	params := db.ListOnDutyRequestsParams{
+		Limit:  limit,
+		Offset: offset,
+	}
+	return s.repo.GetQueries().ListOnDutyRequests(ctx, params)
+}
+
+// ListOnDutyRequestsByStudent lists on-duty requests for a specific student with pagination
+func (s *OnDutyService) ListOnDutyRequestsByStudent(ctx context.Context, studentID int64, limit, offset int32) ([]db.OnDutyRequest, error) {
+	params := db.ListOnDutyRequestsByStudentParams{
+		StudentID: studentID,
+		Limit:     limit,
+		Offset:    offset,
+	}
+	return s.repo.GetQueries().ListOnDutyRequestsByStudent(ctx, params)
+}

@@ -12,21 +12,19 @@ import (
 
 type AuthHandler struct {
 	repo          *repository.Repository
-	jwtManager    *auth.JWTManager
 	pasetoManager *auth.PasetoManager
 }
 
-func NewAuthHandler(repo *repository.Repository, jwtManager *auth.JWTManager) *AuthHandler {
+func NewAuthHandler(repo *repository.Repository, pasetoManager *auth.PasetoManager) *AuthHandler {
 	return &AuthHandler{
-		repo:       repo,
-		jwtManager: jwtManager,
+		repo:          repo,
+		pasetoManager: pasetoManager,
 	}
 }
 
-func NewAuthHandlerWithPaseto(repo *repository.Repository, jwtManager *auth.JWTManager, pasetoManager *auth.PasetoManager) *AuthHandler {
+func NewAuthHandlerWithPaseto(repo *repository.Repository, pasetoManager *auth.PasetoManager) *AuthHandler {
 	return &AuthHandler{
 		repo:          repo,
-		jwtManager:    jwtManager,
 		pasetoManager: pasetoManager,
 	}
 }
@@ -107,23 +105,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var token string
 	var refreshToken string
 
-	if h.pasetoManager != nil {
-		// Generate token pair for Paseto
-		tokenPair, err := h.pasetoManager.GenerateTokenPair(user.ID, user.Email, user.Role, departmentID, sectionID)
-		if err != nil {
-			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate tokens")
-			return
-		}
-		token = tokenPair.AccessToken
-		refreshToken = tokenPair.RefreshToken
-	} else {
-		// Fallback to JWT
-		token, err = h.jwtManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
-		if err != nil {
-			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
-			return
-		}
+	// Generate token pair for Paseto
+	tokenPair, err := h.pasetoManager.GenerateTokenPair(user.ID, user.Email, user.Role, departmentID, sectionID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate tokens")
+		return
 	}
+	token = tokenPair.AccessToken
+	refreshToken = tokenPair.RefreshToken
 
 	response := LoginResponse{
 		Token:        token,
@@ -232,23 +221,14 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var token string
 	var refreshToken string
 
-	if h.pasetoManager != nil {
-		// Generate token pair for Paseto
-		tokenPair, err := h.pasetoManager.GenerateTokenPair(user.ID, user.Email, user.Role, departmentID, sectionID)
-		if err != nil {
-			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate tokens")
-			return
-		}
-		token = tokenPair.AccessToken
-		refreshToken = tokenPair.RefreshToken
-	} else {
-		// Fallback to JWT
-		token, err = h.jwtManager.GenerateToken(user.ID, user.Email, user.Role, departmentID, sectionID)
-		if err != nil {
-			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate token")
-			return
-		}
+	// Generate token pair for Paseto
+	tokenPair, err := h.pasetoManager.GenerateTokenPair(user.ID, user.Email, user.Role, departmentID, sectionID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to generate tokens")
+		return
 	}
+	token = tokenPair.AccessToken
+	refreshToken = tokenPair.RefreshToken
 
 	response := LoginResponse{
 		Token:        token,

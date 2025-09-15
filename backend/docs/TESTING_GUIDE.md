@@ -700,7 +700,7 @@ Body:
 }
 ```
 
-**Note**: Use the `file_key` from Step 19 instead of hardcoded MinIO URL.
+**Note**: Use the `file_key` from Step 19
 
 **Test Script**:
 ```javascript

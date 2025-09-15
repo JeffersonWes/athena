@@ -78,9 +78,6 @@ func main() {
 		log.Println("Successfully connected to Google Cloud Storage")
 	}
 
-	// Initialize JWT manager (keeping for backward compatibility)
-	jwtManager := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTExpiration)
-
 	// Initialize Paseto manager
 	pasetoManager := auth.NewPasetoManager(cfg.JWTSecret, cfg.PasetoAccessTokenExpiration, cfg.PasetoRefreshTokenExpiration)
 
@@ -97,7 +94,7 @@ func main() {
 	onDutyService := service.NewOnDutyService(repo)
 
 	// Initialize handlers
-	authHandler := handlers.NewAuthHandlerWithPaseto(repo, jwtManager, pasetoManager)
+	authHandler := handlers.NewAuthHandlerWithPaseto(repo, pasetoManager)
 	userHandler := handlers.NewUserHandler(repo)
 	departmentHandler := handlers.NewDepartmentHandler(repo)
 	sectionHandler := handlers.NewSectionHandler(repo)
@@ -110,7 +107,7 @@ func main() {
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, jwtManager, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -154,7 +151,6 @@ func setupRouter(
 	onDutyHandler *handlers.OnDutyHandler,
 	fileHandler *handlers.FileHandler,
 	wsHandler *handlers.WebSocketHandler,
-	jwtManager *auth.JWTManager,
 	pasetoManager *auth.PasetoManager,
 	rateLimiter *custommiddleware.RateLimiter,
 ) chi.Router {
@@ -179,120 +175,118 @@ func setupRouter(
 		w.Write([]byte(`{"status": "ok", "timestamp": "` + time.Now().Format(time.RFC3339) + `"}`))
 	})
 
-	// Public routes (no authentication required)
-	r.Route("/api/v1/auth", func(r chi.Router) {
-		r.Post("/login", authHandler.Login)
-		r.Post("/register", authHandler.Register)
-		r.Post("/refresh", authHandler.RefreshToken)
-	})
-
-	// WebSocket endpoint (requires authentication)
-	r.Route("/ws", func(r chi.Router) {
-		r.Use(custommiddleware.PasetoAuth(pasetoManager))
-		r.Get("/", wsHandler.HandleWebSocket)
-	})
-
-	// Protected routes (authentication required)
+	// API routes
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Use(custommiddleware.PasetoAuth(pasetoManager))
+		r.Post("/auth/login", authHandler.Login)
+		r.Post("/auth/register", authHandler.Register)
+		r.Post("/auth/refresh", authHandler.RefreshToken)
 
-		// Auth routes
-		r.Get("/me", authHandler.Me)
+		// Protected routes
+		r.Group(func(r chi.Router) {
+			r.Use(custommiddleware.Auth(pasetoManager))
 
-		// User routes (admin only for most operations)
-		r.Route("/users", func(r chi.Router) {
-			r.With(custommiddleware.RequireAdmin()).Post("/", userHandler.CreateUser)
-			r.Get("/{id}", userHandler.GetUser)
-			r.With(custommiddleware.RequireAdmin()).Get("/", userHandler.ListUsers)
-			r.With(custommiddleware.RequireAdmin()).Put("/{id}", userHandler.UpdateUser)
-			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", userHandler.DeleteUser)
+			// Auth routes (auth required)
+			r.Get("/auth/me", authHandler.Me)
+
+			// User routes
+			r.Route("/users", func(r chi.Router) {
+				r.Use(custommiddleware.RequireRole("admin"))
+				r.Get("/", userHandler.ListUsers)
+				r.Post("/", userHandler.CreateUser)
+				r.Get("/{id}", userHandler.GetUser)
+				r.Put("/{id}", userHandler.UpdateUser)
+				r.Delete("/{id}", userHandler.DeleteUser)
+			})
+
+			// Department routes
+			r.Route("/departments", func(r chi.Router) {
+				r.Get("/{id}", departmentHandler.GetDepartment)
+				r.With(custommiddleware.RequireAdmin()).Get("/", departmentHandler.ListDepartments)
+				r.With(custommiddleware.RequireAdmin()).Put("/{id}", departmentHandler.UpdateDepartment)
+				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", departmentHandler.DeleteDepartment)
+			})
+
+			// Section routes (admin only)
+			r.Route("/sections", func(r chi.Router) {
+				r.With(custommiddleware.RequireAdmin()).Post("/", sectionHandler.CreateSection)
+				r.Get("/{id}", sectionHandler.GetSection)
+				r.With(custommiddleware.RequireAdmin()).Get("/", sectionHandler.ListSections)
+				r.With(custommiddleware.RequireAdmin()).Put("/{id}", sectionHandler.UpdateSection)
+				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", sectionHandler.DeleteSection)
+			})
+
+			// Subject routes (admin only)
+			r.Route("/subjects", func(r chi.Router) {
+				r.With(custommiddleware.RequireAdmin()).Post("/", subjectHandler.CreateSubject)
+				r.Get("/{id}", subjectHandler.GetSubject)
+				r.Get("/code/{code}", subjectHandler.GetSubjectByCode)
+				r.With(custommiddleware.RequireAdmin()).Get("/", subjectHandler.ListSubjects)
+				r.Get("/department/{department_id}", subjectHandler.ListSubjectsByDepartment)
+				r.Get("/year/{year}", subjectHandler.ListSubjectsByYear)
+				r.With(custommiddleware.RequireAdmin()).Put("/{id}", subjectHandler.UpdateSubject)
+				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", subjectHandler.DeleteSubject)
+			})
+
+			// Day order routes (admin only)
+			r.Route("/day-orders", func(r chi.Router) {
+				r.With(custommiddleware.RequireAdmin()).Post("/", dayOrderHandler.CreateDayOrder)
+				r.Get("/{id}", dayOrderHandler.GetDayOrder)
+				r.With(custommiddleware.RequireAdmin()).Get("/", dayOrderHandler.ListDayOrders)
+				r.With(custommiddleware.RequireAdmin()).Put("/{id}", dayOrderHandler.UpdateDayOrder)
+				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", dayOrderHandler.DeleteDayOrder)
+			})
+
+			// Period routes (admin only)
+			r.Route("/periods", func(r chi.Router) {
+				r.With(custommiddleware.RequireAdmin()).Post("/", periodHandler.CreatePeriod)
+				r.Get("/{id}", periodHandler.GetPeriod)
+				r.With(custommiddleware.RequireAdmin()).Get("/", periodHandler.ListPeriods)
+				r.With(custommiddleware.RequireAdmin()).Put("/{id}", periodHandler.UpdatePeriod)
+				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", periodHandler.DeletePeriod)
+				r.Get("/schedule/{section_id}/{day_order_id}", periodHandler.GetScheduleByDayOrder)
+			})
+
+			// Substitution routes (teachers and admins)
+			r.Route("/substitutions", func(r chi.Router) {
+				r.With(custommiddleware.RequireTeacher()).Post("/", substitutionHandler.CreateSubstitution)
+				r.Get("/active/{section_id}/{day_order_id}", substitutionHandler.GetActiveSubstitutions)
+				r.Get("/active/today", substitutionHandler.GetActiveSubstitutionsToday)
+				r.Get("/active/my", substitutionHandler.GetMyActiveSubstitutions)
+			})
+
+			// On-duty request routes
+			r.Route("/on-duty", func(r chi.Router) {
+				// List on-duty requests (all authenticated users)
+				r.Get("/", onDutyHandler.ListOnDutyRequests)
+
+				// Students can create requests (with rate limiting)
+				if rateLimiter != nil {
+					r.With(rateLimiter.DailyOnDutyLimit()).Post("/", onDutyHandler.CreateOnDutyRequest)
+				} else {
+					r.Post("/", onDutyHandler.CreateOnDutyRequest)
+				}
+
+				// Teachers can approve/reject
+				r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/tutor", onDutyHandler.ApproveByTutor)
+				r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/hod", onDutyHandler.ApproveByHOD)
+				r.With(custommiddleware.RequireTeacher()).Put("/{id}/reject", onDutyHandler.RejectRequest)
+			})
+
+			// File upload routes
+			r.Route("/files", func(r chi.Router) {
+				r.Post("/upload-url", fileHandler.GenerateUploadURL)
+				r.Get("/download/*", fileHandler.GenerateDownloadURL)
+				r.Get("/", fileHandler.ListUserFiles)
+				r.Delete("/*", fileHandler.DeleteFile)
+			})
+
+			// WebSocket stats (admin only)
+			r.With(custommiddleware.RequireAdmin()).Get("/ws/stats", wsHandler.GetStats)
 		})
-
-		// Department routes (admin only)
-		r.Route("/departments", func(r chi.Router) {
-			r.With(custommiddleware.RequireAdmin()).Post("/", departmentHandler.CreateDepartment)
-			r.Get("/{id}", departmentHandler.GetDepartment)
-			r.With(custommiddleware.RequireAdmin()).Get("/", departmentHandler.ListDepartments)
-			r.With(custommiddleware.RequireAdmin()).Put("/{id}", departmentHandler.UpdateDepartment)
-			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", departmentHandler.DeleteDepartment)
-		})
-
-		// Section routes (admin only)
-		r.Route("/sections", func(r chi.Router) {
-			r.With(custommiddleware.RequireAdmin()).Post("/", sectionHandler.CreateSection)
-			r.Get("/{id}", sectionHandler.GetSection)
-			r.With(custommiddleware.RequireAdmin()).Get("/", sectionHandler.ListSections)
-			r.With(custommiddleware.RequireAdmin()).Put("/{id}", sectionHandler.UpdateSection)
-			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", sectionHandler.DeleteSection)
-		})
-
-		// Subject routes (admin only)
-		r.Route("/subjects", func(r chi.Router) {
-			r.With(custommiddleware.RequireAdmin()).Post("/", subjectHandler.CreateSubject)
-			r.Get("/{id}", subjectHandler.GetSubject)
-			r.Get("/code/{code}", subjectHandler.GetSubjectByCode)
-			r.With(custommiddleware.RequireAdmin()).Get("/", subjectHandler.ListSubjects)
-			r.Get("/department/{department_id}", subjectHandler.ListSubjectsByDepartment)
-			r.Get("/year/{year}", subjectHandler.ListSubjectsByYear)
-			r.With(custommiddleware.RequireAdmin()).Put("/{id}", subjectHandler.UpdateSubject)
-			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", subjectHandler.DeleteSubject)
-		})
-
-		// Day order routes (admin only)
-		r.Route("/day-orders", func(r chi.Router) {
-			r.With(custommiddleware.RequireAdmin()).Post("/", dayOrderHandler.CreateDayOrder)
-			r.Get("/{id}", dayOrderHandler.GetDayOrder)
-			r.With(custommiddleware.RequireAdmin()).Get("/", dayOrderHandler.ListDayOrders)
-			r.With(custommiddleware.RequireAdmin()).Put("/{id}", dayOrderHandler.UpdateDayOrder)
-			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", dayOrderHandler.DeleteDayOrder)
-		})
-
-		// Period routes (admin only)
-		r.Route("/periods", func(r chi.Router) {
-			r.With(custommiddleware.RequireAdmin()).Post("/", periodHandler.CreatePeriod)
-			r.Get("/{id}", periodHandler.GetPeriod)
-			r.With(custommiddleware.RequireAdmin()).Get("/", periodHandler.ListPeriods)
-			r.With(custommiddleware.RequireAdmin()).Put("/{id}", periodHandler.UpdatePeriod)
-			r.With(custommiddleware.RequireAdmin()).Delete("/{id}", periodHandler.DeletePeriod)
-			r.Get("/schedule/{section_id}/{day_order_id}", periodHandler.GetScheduleByDayOrder)
-		})
-
-		// Substitution routes (teachers and admins)
-		r.Route("/substitutions", func(r chi.Router) {
-			r.Use(custommiddleware.PasetoAuth(pasetoManager))
-			r.With(custommiddleware.RequireTeacher()).Post("/", substitutionHandler.CreateSubstitution)
-			r.Get("/active/{section_id}/{day_order_id}", substitutionHandler.GetActiveSubstitutions)
-			r.Get("/active/today", substitutionHandler.GetActiveSubstitutionsToday)
-			r.Get("/active/my", substitutionHandler.GetMyActiveSubstitutions)
-		})
-
-		// On-duty request routes
-		r.Route("/on-duty", func(r chi.Router) {
-			// Students can create requests (with rate limiting)
-			if rateLimiter != nil {
-				r.With(rateLimiter.DailyOnDutyLimit()).Post("/", onDutyHandler.CreateOnDutyRequest)
-			} else {
-				r.Post("/", onDutyHandler.CreateOnDutyRequest)
-			}
-
-			// Teachers can approve/reject
-			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/tutor", onDutyHandler.ApproveByTutor)
-			r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/hod", onDutyHandler.ApproveByHOD)
-			r.With(custommiddleware.RequireTeacher()).Put("/{id}/reject", onDutyHandler.RejectRequest)
-		})
-
-		// File upload routes
-		r.Route("/files", func(r chi.Router) {
-			r.Use(custommiddleware.PasetoAuth(pasetoManager))
-			r.Post("/upload-url", fileHandler.GenerateUploadURL)
-			r.Get("/download/*", fileHandler.GenerateDownloadURL)
-			r.Get("/", fileHandler.ListUserFiles)
-			r.Delete("/*", fileHandler.DeleteFile)
-		})
-
-		// WebSocket stats (admin only)
-		r.With(custommiddleware.RequireAdmin()).Get("/ws/stats", wsHandler.GetStats)
 	})
+
+	// WebSocket endpoint (outside API versioning)
+	r.With(custommiddleware.Auth(pasetoManager)).Get("/ws", wsHandler.HandleWebSocket)
 
 	return r
 }

@@ -37,10 +37,14 @@ func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// Get current user from context (set by JWT middleware)
+	// Get current user from context (set by Paseto middleware)
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated: "+err.Error())
+		return
+	}
+	if userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User ID is zero")
 		return
 	}
 
@@ -164,4 +168,58 @@ func (h *OnDutyHandler) RejectRequest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "Request rejected successfully"})
+}
+
+// ListOnDutyRequests lists on-duty requests with pagination
+func (h *OnDutyHandler) ListOnDutyRequests(w http.ResponseWriter, r *http.Request) {
+	// Parse query parameters
+	limitStr := r.URL.Query().Get("limit")
+	offsetStr := r.URL.Query().Get("offset")
+
+	limit := int32(10) // default
+	if limitStr != "" {
+		if parsedLimit, err := strconv.ParseInt(limitStr, 10, 32); err == nil {
+			limit = int32(parsedLimit)
+		}
+	}
+
+	offset := int32(0) // default
+	if offsetStr != "" {
+		if parsedOffset, err := strconv.ParseInt(offsetStr, 10, 32); err == nil {
+			offset = int32(parsedOffset)
+		}
+	}
+
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil || userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Get user role from context
+	userRole, err := auth.GetUserRoleFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	// List requests based on user role
+	var requests []db.OnDutyRequest
+	if userRole == "student" {
+		// Students can only see their own requests
+		requests, err = h.service.ListOnDutyRequestsByStudent(r.Context(), userID, limit, offset)
+	} else {
+		// Teachers and admins can see all requests
+		requests, err = h.service.ListAllOnDutyRequests(r.Context(), limit, offset)
+	}
+
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to fetch on-duty requests")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(requests)
 }

@@ -13,7 +13,7 @@ AcadSync is a production-ready backend system that powers academic management fo
 ## ✨ Key Features
 
 ### 🔐 Authentication & Security
-- **🛡️ Paseto v4 Authentication**: Secure token-based authentication with 15-minute access tokens
+- **🛡️ Paseto v4 Authentication**: Secure token-based authentication with 15-minute access tokens (JWT removed)
 - **🔄 Refresh Token System**: 7-day refresh tokens for seamless user experience
 - **👥 Role-Based Access Control**: Admin, Teacher, and Student roles with granular permissions
 - **🛡️ Rate Limiting**: Redis-based rate limiting with configurable limits per endpoint
@@ -125,7 +125,7 @@ Follow our comprehensive **23-step testing guide** to verify all functionality:
 - **Cache**: Redis for rate limiting and session management
 - **Storage**: Google Cloud Storage for file uploads
 - **Messaging**: NATS for real-time notifications
-- **Authentication**: Paseto v4 tokens with role-based access control
+- **Authentication**: Paseto v4 tokens with role-based access control (JWT support removed)
 
 ### Project Structure
 ```

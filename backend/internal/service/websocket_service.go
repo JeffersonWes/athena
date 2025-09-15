@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"sync"
@@ -31,6 +32,7 @@ type ClientMessage struct {
 	Data interface{} `json:"data,omitempty"`
 }
 
+
 func NewWebSocketService(natsConn *nats.Conn) *WebSocketService {
 	ws := &WebSocketService{
 		clients:  make(map[int64]map[*websocket.Conn]bool),
@@ -56,12 +58,24 @@ func NewWebSocketService(natsConn *nats.Conn) *WebSocketService {
 
 func (ws *WebSocketService) subscribeToNATSEvents() {
 	// Subscribe to substitution notifications
-	ws.natsConn.Subscribe("substitution.created", func(msg *nats.Msg) {
-		var notification NotificationMessage
-		if err := json.Unmarshal(msg.Data, &notification); err != nil {
-			log.Printf("Error unmarshaling substitution notification: %v", err)
+	ws.natsConn.Subscribe("acadsync.substitution.substitution.created", func(msg *nats.Msg) {
+		log.Printf("Received substitution event: %s", string(msg.Data))
+		
+		var event SubstitutionEvent
+		if err := json.Unmarshal(msg.Data, &event); err != nil {
+			log.Printf("Error unmarshaling substitution event: %v", err)
 			return
 		}
+		
+		// Convert to notification message
+		notification := NotificationMessage{
+			Type:      "substitution_created",
+			Title:     "Substitution Created",
+			Message:   fmt.Sprintf("%s will substitute for %s in %s", event.SubstituteTeacher, event.AbsentTeacher, event.SubjectName),
+			Data:      event,
+			Timestamp: event.Timestamp,
+		}
+		log.Printf("Broadcasting substitution notification to all clients")
 		ws.broadcastToSection(notification)
 	})
 
