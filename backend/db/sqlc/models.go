@@ -38,8 +38,10 @@ type LeaveRequest struct {
 	Reason        pgtype.Text `json:"reason"`
 	DocumentUrl   pgtype.Text `json:"document_url"`
 	// pending | approved | rejected
-	Status    pgtype.Text `json:"status"`
+	Status pgtype.Text `json:"status"`
+	// Start date of the leave period
 	StartDate pgtype.Date `json:"start_date"`
+	// End date of the leave period
 	EndDate   pgtype.Date `json:"end_date"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
@@ -53,22 +55,27 @@ type OnDutyRequest struct {
 	DocumentUrl pgtype.Text `json:"document_url"`
 	Reason      pgtype.Text `json:"reason"`
 	// pending | approved | rejected
-	Status    pgtype.Text `json:"status"`
+	Status pgtype.Text `json:"status"`
+	// Start date of the on-duty period
 	StartDate pgtype.Date `json:"start_date"`
+	// End date of the on-duty period
 	EndDate   pgtype.Date `json:"end_date"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
 type Period struct {
-	ID           uuid.UUID          `json:"id"`
-	SectionID    uuid.UUID          `json:"section_id"`
-	SubjectID    uuid.UUID          `json:"subject_id"`
-	DayOrderID   uuid.UUID          `json:"day_order_id"`
-	PeriodNumber int32              `json:"period_number"`
-	StartTime    pgtype.Time        `json:"start_time"`
-	EndTime      pgtype.Time        `json:"end_time"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	ID         uuid.UUID `json:"id"`
+	SectionID  uuid.UUID `json:"section_id"`
+	SubjectID  uuid.UUID `json:"subject_id"`
+	DayOrderID uuid.UUID `json:"day_order_id"`
+	// 1-8 representing class periods
+	PeriodNumber int32 `json:"period_number"`
+	// Start time of the period
+	StartTime pgtype.Time `json:"start_time"`
+	// End time of the period
+	EndTime   pgtype.Time        `json:"end_time"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type Section struct {
@@ -111,8 +118,10 @@ type User struct {
 	// admin | teacher | student
 	Role         string      `json:"role"`
 	DepartmentID pgtype.UUID `json:"department_id"`
-	SectionID    pgtype.UUID `json:"section_id"`
-	Year         pgtype.Int4 `json:"year"`
-	CreatedAt    time.Time   `json:"created_at"`
-	UpdatedAt    time.Time   `json:"updated_at"`
+	// Nullable for teachers/admins
+	SectionID pgtype.UUID `json:"section_id"`
+	// For students, year of study
+	Year      pgtype.Int4 `json:"year"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }

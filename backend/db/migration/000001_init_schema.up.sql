@@ -58,8 +58,8 @@ CREATE TABLE "periods" (
   "subject_id" uuid NOT NULL,
   "day_order_id" uuid NOT NULL,
   "period_number" int NOT NULL,
-  "start_time" time NOT NULL,
-  "end_time" time NOT NULL,
+  "start_time" time,
+  "end_time" time,
   "created_at" timestamptz DEFAULT (now())
 );
 

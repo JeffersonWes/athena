@@ -17,6 +17,29 @@ migratedown:
 sqlc:
 	sqlc generate
 
+# Database management helpers
+pg-start:
+	docker start postgres17
+
+pg-stop:
+	docker stop postgres17
+
+pg-status:
+	docker ps | grep postgres17
+
+migrateforce:
+	migrate -path db/migration -database "postgresql://root:secret@localhost:5432/acadsync?sslmode=disable" -verbose force $(V)
+
+migratestatus:
+	migrate -path db/migration -database "postgresql://root:secret@localhost:5432/acadsync?sslmode=disable" version
+
+# Database reset helpers
+db-reset: migratedown migrateup
+	@echo "Database reset complete"
+
+db-fresh: dropdb createdb migrateup
+	@echo "Fresh database created and migrated"
+
 # Development commands
 dev:
 	go run cmd/server/main.go
