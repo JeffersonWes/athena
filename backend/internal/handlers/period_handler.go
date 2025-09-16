@@ -33,8 +33,8 @@ type CreatePeriodRequest struct {
 	SubjectID    string `json:"subject_id"`
 	TeacherID    string `json:"teacher_id"`
 	Venue        string `json:"venue"`
-	StartTime    string `json:"start_time"`
-	EndTime      string `json:"end_time"`
+	StartTime    *string `json:"start_time,omitempty"`
+	EndTime      *string `json:"end_time,omitempty"`
 }
 
 type UpdatePeriodRequest struct {
@@ -44,8 +44,8 @@ type UpdatePeriodRequest struct {
 	SubjectID    string `json:"subject_id"`
 	TeacherID    string `json:"teacher_id"`
 	Venue        string `json:"venue"`
-	StartTime    string `json:"start_time"`
-	EndTime      string `json:"end_time"`
+	StartTime    *string `json:"start_time,omitempty"`
+	EndTime      *string `json:"end_time,omitempty"`
 }
 
 // CreatePeriod creates a new period
@@ -128,19 +128,31 @@ func (h *PeriodHandler) CreatePeriod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse time fields
-	startTime, err := time.Parse("15:04", req.StartTime)
-	if err != nil {
-		log.Printf("Period creation failed - Invalid start time format: %s", req.StartTime)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid start time format: use HH:MM")
-		return
+	// Parse optional time fields
+	var startTimePg, endTimePg pgtype.Time
+	
+	if req.StartTime != nil && *req.StartTime != "" {
+		startTime, err := time.Parse("15:04", *req.StartTime)
+		if err != nil {
+			log.Printf("Period creation failed - Invalid start time format: %s", *req.StartTime)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid start time format: use HH:MM")
+			return
+		}
+		startTimePg = pgtype.Time{Microseconds: int64(startTime.Hour()*3600+startTime.Minute()*60) * 1000000, Valid: true}
+	} else {
+		startTimePg = pgtype.Time{Valid: false}
 	}
 
-	endTime, err := time.Parse("15:04", req.EndTime)
-	if err != nil {
-		log.Printf("Period creation failed - Invalid end time format: %s", req.EndTime)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid end time format: use HH:MM")
-		return
+	if req.EndTime != nil && *req.EndTime != "" {
+		endTime, err := time.Parse("15:04", *req.EndTime)
+		if err != nil {
+			log.Printf("Period creation failed - Invalid end time format: %s", *req.EndTime)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid end time format: use HH:MM")
+			return
+		}
+		endTimePg = pgtype.Time{Microseconds: int64(endTime.Hour()*3600+endTime.Minute()*60) * 1000000, Valid: true}
+	} else {
+		endTimePg = pgtype.Time{Valid: false}
 	}
 
 	params := db.CreatePeriodParams{
@@ -148,8 +160,8 @@ func (h *PeriodHandler) CreatePeriod(w http.ResponseWriter, r *http.Request) {
 		DayOrderID:   dayOrderID,
 		PeriodNumber: req.PeriodNumber,
 		SubjectID:    subjectID,
-		StartTime:    pgtype.Time{Microseconds: int64(startTime.Hour()*3600+startTime.Minute()*60) * 1000000, Valid: true},
-		EndTime:      pgtype.Time{Microseconds: int64(endTime.Hour()*3600+endTime.Minute()*60) * 1000000, Valid: true},
+		StartTime:    startTimePg,
+		EndTime:      endTimePg,
 	}
 
 	period, err := h.repo.GetQueries().CreatePeriod(r.Context(), params)
@@ -385,19 +397,31 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse time fields
-	startTime, err := time.Parse("15:04", req.StartTime)
-	if err != nil {
-		log.Printf("Update period failed - Invalid start time format: %s", req.StartTime)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid start time format: must be HH:MM")
-		return
+	// Parse optional time fields
+	var startTimePg, endTimePg pgtype.Time
+	
+	if req.StartTime != nil && *req.StartTime != "" {
+		startTime, err := time.Parse("15:04", *req.StartTime)
+		if err != nil {
+			log.Printf("Update period failed - Invalid start time format: %s", *req.StartTime)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid start time format: use HH:MM")
+			return
+		}
+		startTimePg = pgtype.Time{Microseconds: int64(startTime.Hour()*3600+startTime.Minute()*60) * 1000000, Valid: true}
+	} else {
+		startTimePg = pgtype.Time{Valid: false}
 	}
 
-	endTime, err := time.Parse("15:04", req.EndTime)
-	if err != nil {
-		log.Printf("Update period failed - Invalid end time format: %s", req.EndTime)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid end time format: must be HH:MM")
-		return
+	if req.EndTime != nil && *req.EndTime != "" {
+		endTime, err := time.Parse("15:04", *req.EndTime)
+		if err != nil {
+			log.Printf("Update period failed - Invalid end time format: %s", *req.EndTime)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid end time format: use HH:MM")
+			return
+		}
+		endTimePg = pgtype.Time{Microseconds: int64(endTime.Hour()*3600+endTime.Minute()*60) * 1000000, Valid: true}
+	} else {
+		endTimePg = pgtype.Time{Valid: false}
 	}
 
 	// Check if period exists
@@ -419,8 +443,8 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 		DayOrderID:   dayOrderID,
 		PeriodNumber: int32(req.PeriodNumber),
 		SubjectID:    subjectID,
-		StartTime:    pgtype.Time{Microseconds: int64(startTime.Hour()*3600+startTime.Minute()*60) * 1000000, Valid: true},
-		EndTime:      pgtype.Time{Microseconds: int64(endTime.Hour()*3600+endTime.Minute()*60) * 1000000, Valid: true},
+		StartTime:    startTimePg,
+		EndTime:      endTimePg,
 	}
 
 	period, err := h.repo.GetQueries().UpdatePeriod(r.Context(), params)

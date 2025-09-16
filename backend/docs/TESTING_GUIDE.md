@@ -714,7 +714,39 @@ if (pm.response.code === 201) {
 
 ---
 
-### Step 21: List On-Duty Requests
+### Step 21: Create Leave Request (Student)
+
+**POST** `{{base_url}}/api/v1/leave-requests`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "tutor_id": "{{teacher_id}}",
+  "parent_contact": "+1234567890",
+  "reason": "Family emergency - need to travel home urgently",
+  "document_url": "{{file_key}}",
+  "start_date": "2024-01-20",
+  "end_date": "2024-01-22"
+}
+```
+
+**Test Script**:
+```javascript
+if (pm.response.code === 201) {
+    const response = pm.response.json();
+    pm.environment.set("leave_request_id", response.id);
+}
+```
+
+---
+
+### Step 22: List On-Duty Requests
 
 **GET** `{{base_url}}/api/v1/on-duty?limit=10&offset=0`
 
@@ -725,7 +757,18 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 22: Approve On-Duty Request (Login as Teacher)
+### Step 23: List Leave Requests
+
+**GET** `{{base_url}}/api/v1/leave-requests?limit=10&offset=0`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+---
+
+### Step 24: Approve On-Duty Request (Login as Teacher)
 
 Login as teacher:
 
@@ -752,7 +795,26 @@ Content-Type: application/json
 Body:
 ```json
 {
-  "comments": "Approved - valid medical reason"
+  "reason": "Approved by tutor - valid medical reason"
+}
+```
+
+---
+
+### Step 25: Approve Leave Request Status (Teacher)
+
+**PUT** `{{base_url}}/api/v1/leave-requests/{{leave_request_id}}/status`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "status": "approved"
 }
 ```
 
