@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -56,7 +57,7 @@ func (h *DepartmentHandler) CreateDepartment(w http.ResponseWriter, r *http.Requ
 	// Check if department already exists
 	existingDept, err := h.repo.GetQueries().GetDepartmentByName(r.Context(), req.Name)
 	if err == nil {
-		log.Printf("Department creation failed - Department already exists: %s (ID: %d)", req.Name, existingDept.ID)
+		log.Printf("Department creation failed - Department already exists: %s (ID: %s)", req.Name, existingDept.ID)
 		auth.WriteErrorResponse(w, http.StatusConflict, fmt.Sprintf("Department '%s' already exists", req.Name))
 		return
 	} else if err != pgx.ErrNoRows {
@@ -76,7 +77,7 @@ func (h *DepartmentHandler) CreateDepartment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	log.Printf("Department created successfully: %s (ID: %d)", department.Name, department.ID)
+	log.Printf("Department created successfully: %s (ID: %s)", department.Name, department.ID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(department)
@@ -85,18 +86,23 @@ func (h *DepartmentHandler) CreateDepartment(w http.ResponseWriter, r *http.Requ
 // GetDepartment retrieves a department by ID
 func (h *DepartmentHandler) GetDepartment(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	if idStr == "" {
+		http.Error(w, "Invalid department ID", http.StatusBadRequest)
+		return
+	}
+
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		log.Printf("Get department failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a positive integer")
+		log.Printf("Get department failed - Invalid UUID format: %s", idStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
 	department, err := h.repo.GetQueries().GetDepartment(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Get department failed - Department not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Department with ID %d not found", id))
+			log.Printf("Get department failed - Department not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Department with ID %s not found", id))
 		} else {
 			log.Printf("Get department failed - Database error: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve department: database error")
@@ -172,10 +178,10 @@ func (h *DepartmentHandler) ListDepartments(w http.ResponseWriter, r *http.Reque
 // UpdateDepartment updates an existing department
 func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		log.Printf("Update department failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a positive integer")
+		log.Printf("Update department failed - Invalid UUID format: %s", idStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
@@ -188,13 +194,13 @@ func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Requ
 
 	// Validate input
 	if strings.TrimSpace(req.Name) == "" {
-		log.Printf("Update department failed - Empty name provided for ID %d", id)
+		log.Printf("Update department failed - Empty name provided for ID %s", id)
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department name is required and cannot be empty")
 		return
 	}
 
 	if len(req.Name) > 100 {
-		log.Printf("Update department failed - Name too long: %d characters for ID %d", len(req.Name), id)
+		log.Printf("Update department failed - Name too long: %d characters for ID %s", len(req.Name), id)
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department name must be 100 characters or less")
 		return
 	}
@@ -203,8 +209,8 @@ func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Requ
 	_, err = h.repo.GetQueries().GetDepartment(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Update department failed - Department not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Department with ID %d not found", id))
+			log.Printf("Update department failed - Department not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Department with ID %s not found", id))
 		} else {
 			log.Printf("Update department failed - Database error checking existence: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to check department existence: database error")
@@ -215,7 +221,7 @@ func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Requ
 	// Check if another department with the same name exists
 	existingDept, err := h.repo.GetQueries().GetDepartmentByName(r.Context(), req.Name)
 	if err == nil && existingDept.ID != id {
-		log.Printf("Update department failed - Name conflict: %s already exists (ID: %d)", req.Name, existingDept.ID)
+		log.Printf("Update department failed - Name conflict: %s already exists (ID: %s)", req.Name, existingDept.ID)
 		auth.WriteErrorResponse(w, http.StatusConflict, fmt.Sprintf("Another department with name '%s' already exists", req.Name))
 		return
 	} else if err != nil && err != pgx.ErrNoRows {
@@ -225,8 +231,8 @@ func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Requ
 	}
 
 	params := db.UpdateDepartmentParams{
-		ID:   id,
-		Name: req.Name,
+		Column1: id,
+		Name:    req.Name,
 	}
 
 	department, err := h.repo.GetQueries().UpdateDepartment(r.Context(), params)
@@ -236,7 +242,7 @@ func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	log.Printf("Department updated successfully: %s (ID: %d)", department.Name, department.ID)
+	log.Printf("Department updated successfully: %s (ID: %s)", department.Name, department.ID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(department)
@@ -245,10 +251,10 @@ func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Requ
 // DeleteDepartment deletes a department
 func (h *DepartmentHandler) DeleteDepartment(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		log.Printf("Delete department failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a positive integer")
+		log.Printf("Delete department failed - Invalid UUID format: %s", idStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
@@ -256,8 +262,8 @@ func (h *DepartmentHandler) DeleteDepartment(w http.ResponseWriter, r *http.Requ
 	department, err := h.repo.GetQueries().GetDepartment(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Delete department failed - Department not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Department with ID %d not found", id))
+			log.Printf("Delete department failed - Department not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Department with ID %s not found", id))
 		} else {
 			log.Printf("Delete department failed - Database error checking existence: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to check department existence: database error")
@@ -276,7 +282,7 @@ func (h *DepartmentHandler) DeleteDepartment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	log.Printf("Department deleted successfully: %s (ID: %d)", department.Name, id)
+	log.Printf("Department deleted successfully: %s (ID: %s)", department.Name, id)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{

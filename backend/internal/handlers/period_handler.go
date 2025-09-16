@@ -7,9 +7,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/repository"
@@ -24,21 +27,25 @@ func NewPeriodHandler(repo *repository.Repository) *PeriodHandler {
 }
 
 type CreatePeriodRequest struct {
-	SectionID    int64  `json:"section_id"`
-	DayOrderID   int32  `json:"day_order_id"`
+	SectionID    string `json:"section_id"`
+	DayOrderID   string `json:"day_order_id"`
 	PeriodNumber int32  `json:"period_number"`
-	SubjectID    int64  `json:"subject_id"`
-	TeacherID    int64  `json:"teacher_id"`
+	SubjectID    string `json:"subject_id"`
+	TeacherID    string `json:"teacher_id"`
 	Venue        string `json:"venue"`
+	StartTime    string `json:"start_time"`
+	EndTime      string `json:"end_time"`
 }
 
 type UpdatePeriodRequest struct {
-	SectionID    int64  `json:"section_id"`
-	DayOrderID   int32  `json:"day_order_id"`
+	SectionID    string `json:"section_id"`
+	DayOrderID   string `json:"day_order_id"`
 	PeriodNumber int32  `json:"period_number"`
-	SubjectID    int64  `json:"subject_id"`
-	TeacherID    int64  `json:"teacher_id"`
+	SubjectID    string `json:"subject_id"`
+	TeacherID    string `json:"teacher_id"`
 	Venue        string `json:"venue"`
+	StartTime    string `json:"start_time"`
+	EndTime      string `json:"end_time"`
 }
 
 // CreatePeriod creates a new period
@@ -50,56 +57,99 @@ func (h *PeriodHandler) CreatePeriod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate input
-	if req.SectionID <= 0 {
-		log.Printf("Period creation failed - Invalid section ID: %d", req.SectionID)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Section ID is required and must be positive")
+	// Validate and parse UUIDs
+	if req.SectionID == "" {
+		log.Printf("Period creation failed - Empty section ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Section ID is required")
 		return
 	}
 
-	if req.DayOrderID <= 0 {
-		log.Printf("Period creation failed - Invalid day order ID: %d", req.DayOrderID)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Day order ID is required and must be positive")
+	sectionID, err := uuid.Parse(req.SectionID)
+	if err != nil {
+		log.Printf("Period creation failed - Invalid section ID format: %s", req.SectionID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
 		return
 	}
 
-	if req.PeriodNumber <= 0 || req.PeriodNumber > 8 {
+	if req.DayOrderID == "" {
+		log.Printf("Period creation failed - Empty day order ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Day order ID is required")
+		return
+	}
+
+	dayOrderID, err := uuid.Parse(req.DayOrderID)
+	if err != nil {
+		log.Printf("Period creation failed - Invalid day order ID format: %s", req.DayOrderID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid day order ID: must be a valid UUID")
+		return
+	}
+
+	if req.PeriodNumber <= 0 {
 		log.Printf("Period creation failed - Invalid period number: %d", req.PeriodNumber)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Period number must be between 1 and 8")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period number: must be a positive integer")
 		return
 	}
 
-	if req.SubjectID <= 0 {
-		log.Printf("Period creation failed - Invalid subject ID: %d", req.SubjectID)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Subject ID is required and must be positive")
+	if req.SubjectID == "" {
+		log.Printf("Period creation failed - Empty subject ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Subject ID is required")
 		return
 	}
 
-	if req.TeacherID <= 0 {
-		log.Printf("Period creation failed - Invalid teacher ID: %d", req.TeacherID)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Teacher ID is required and must be positive")
+	subjectID, err := uuid.Parse(req.SubjectID)
+	if err != nil {
+		log.Printf("Period creation failed - Invalid subject ID format: %s", req.SubjectID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid subject ID: must be a valid UUID")
 		return
 	}
 
-	if strings.TrimSpace(req.Venue) == "" {
-		log.Printf("Period creation failed - Empty venue provided")
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Venue is required and cannot be empty")
+	if req.TeacherID == "" {
+		log.Printf("Period creation failed - Empty teacher ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Teacher ID is required")
+		return
+	}
+
+	_, err = uuid.Parse(req.TeacherID)
+	if err != nil {
+		log.Printf("Period creation failed - Invalid teacher ID format: %s", req.TeacherID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid teacher ID: must be a valid UUID")
+		return
+	}
+
+	if req.Venue == "" {
+		log.Printf("Period creation failed - Empty venue")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Venue is required")
 		return
 	}
 
 	if len(req.Venue) > 100 {
-		log.Printf("Period creation failed - Venue too long: %d characters", len(req.Venue))
+		log.Printf("Period creation failed - Venue too long: %s", req.Venue)
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Venue must be 100 characters or less")
 		return
 	}
 
+	// Parse time fields
+	startTime, err := time.Parse("15:04", req.StartTime)
+	if err != nil {
+		log.Printf("Period creation failed - Invalid start time format: %s", req.StartTime)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid start time format: use HH:MM")
+		return
+	}
+
+	endTime, err := time.Parse("15:04", req.EndTime)
+	if err != nil {
+		log.Printf("Period creation failed - Invalid end time format: %s", req.EndTime)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid end time format: use HH:MM")
+		return
+	}
+
 	params := db.CreatePeriodParams{
-		SectionID:    req.SectionID,
-		DayOrderID:   req.DayOrderID,
+		SectionID:    sectionID,
+		DayOrderID:   dayOrderID,
 		PeriodNumber: req.PeriodNumber,
-		SubjectID:    req.SubjectID,
-		TeacherID:    req.TeacherID,
-		Venue:        req.Venue,
+		SubjectID:    subjectID,
+		StartTime:    pgtype.Time{Microseconds: int64(startTime.Hour()*3600+startTime.Minute()*60) * 1000000, Valid: true},
+		EndTime:      pgtype.Time{Microseconds: int64(endTime.Hour()*3600+endTime.Minute()*60) * 1000000, Valid: true},
 	}
 
 	period, err := h.repo.GetQueries().CreatePeriod(r.Context(), params)
@@ -213,23 +263,35 @@ func (h *PeriodHandler) GetScheduleByDayOrder(w http.ResponseWriter, r *http.Req
 	sectionIDStr := chi.URLParam(r, "section_id")
 	dayOrderIDStr := chi.URLParam(r, "day_order_id")
 
-	sectionID, err := strconv.ParseInt(sectionIDStr, 10, 64)
-	if err != nil || sectionID <= 0 {
-		log.Printf("Get schedule failed - Invalid section ID: %s", sectionIDStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a positive integer")
+	if sectionIDStr == "" {
+		log.Printf("Get schedule failed - Empty section ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Section ID is required")
 		return
 	}
 
-	dayOrderID, err := strconv.ParseInt(dayOrderIDStr, 10, 32)
-	if err != nil || dayOrderID <= 0 {
-		log.Printf("Get schedule failed - Invalid day order ID: %s", dayOrderIDStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid day order ID: must be a positive integer")
+	sectionID, err := uuid.Parse(sectionIDStr)
+	if err != nil {
+		log.Printf("Get schedule failed - Invalid section ID format: %s", sectionIDStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
+		return
+	}
+
+	if dayOrderIDStr == "" {
+		log.Printf("Get schedule failed - Empty day order ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Day order ID is required")
+		return
+	}
+
+	dayOrderID, err := uuid.Parse(dayOrderIDStr)
+	if err != nil {
+		log.Printf("Get schedule failed - Invalid day order ID format: %s", dayOrderIDStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid day order ID: must be a valid UUID")
 		return
 	}
 
 	params := db.GetScheduleByDayOrderParams{
 		SectionID:  sectionID,
-		DayOrderID: int32(dayOrderID),
+		DayOrderID: dayOrderID,
 	}
 
 	schedule, err := h.repo.GetQueries().GetScheduleByDayOrder(r.Context(), params)
@@ -251,10 +313,16 @@ func (h *PeriodHandler) GetScheduleByDayOrder(w http.ResponseWriter, r *http.Req
 // UpdatePeriod updates an existing period
 func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	if idStr == "" {
+		log.Printf("Update period failed - Empty period ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Period ID is required")
+		return
+	}
+
+	id, err := uuid.Parse(idStr)
 	if err != nil {
 		log.Printf("Update period failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period ID: must be a positive integer")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period ID: must be a valid UUID")
 		return
 	}
 
@@ -265,39 +333,70 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate input (same as create)
-	if req.SectionID <= 0 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Section ID is required and must be positive")
+	// Validate and parse UUIDs (same as create)
+	if req.SectionID == "" {
+		log.Printf("Update period failed - Empty section ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Section ID is required")
 		return
 	}
 
-	if req.DayOrderID <= 0 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Day order ID is required and must be positive")
+	sectionID, err := uuid.Parse(req.SectionID)
+	if err != nil {
+		log.Printf("Update period failed - Invalid section ID format: %s", req.SectionID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
 		return
 	}
 
-	if req.PeriodNumber <= 0 || req.PeriodNumber > 8 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Period number must be between 1 and 8")
+	if req.DayOrderID == "" {
+		log.Printf("Update period failed - Empty day order ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Day order ID is required")
 		return
 	}
 
-	if req.SubjectID <= 0 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Subject ID is required and must be positive")
+	dayOrderID, err := uuid.Parse(req.DayOrderID)
+	if err != nil {
+		log.Printf("Update period failed - Invalid day order ID format: %s", req.DayOrderID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid day order ID: must be a valid UUID")
 		return
 	}
 
-	if req.TeacherID <= 0 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Teacher ID is required and must be positive")
+	if req.PeriodNumber <= 0 {
+		log.Printf("Update period failed - Invalid period number: %d", req.PeriodNumber)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period number: must be a positive integer")
 		return
 	}
 
-	if strings.TrimSpace(req.Venue) == "" {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Venue is required and cannot be empty")
+	if req.SubjectID == "" {
+		log.Printf("Update period failed - Empty subject ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Subject ID is required")
 		return
 	}
 
-	if len(req.Venue) > 100 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Venue must be 100 characters or less")
+	subjectID, err := uuid.Parse(req.SubjectID)
+	if err != nil {
+		log.Printf("Update period failed - Invalid subject ID format: %s", req.SubjectID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid subject ID: must be a valid UUID")
+		return
+	}
+
+	if req.TeacherID == "" {
+		log.Printf("Update period failed - Empty teacher ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Teacher ID is required")
+		return
+	}
+
+	// Parse time fields
+	startTime, err := time.Parse("15:04", req.StartTime)
+	if err != nil {
+		log.Printf("Update period failed - Invalid start time format: %s", req.StartTime)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid start time format: must be HH:MM")
+		return
+	}
+
+	endTime, err := time.Parse("15:04", req.EndTime)
+	if err != nil {
+		log.Printf("Update period failed - Invalid end time format: %s", req.EndTime)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid end time format: must be HH:MM")
 		return
 	}
 
@@ -305,8 +404,8 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 	_, err = h.repo.GetQueries().GetPeriod(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Update period failed - Period not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Period with ID %d not found", id))
+			log.Printf("Update period failed - Period not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Period with ID %s not found", id))
 		} else {
 			log.Printf("Update period failed - Database error checking existence: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to check period existence: database error")
@@ -316,12 +415,12 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 
 	params := db.UpdatePeriodParams{
 		ID:           id,
-		SectionID:    req.SectionID,
-		DayOrderID:   req.DayOrderID,
-		PeriodNumber: req.PeriodNumber,
-		SubjectID:    req.SubjectID,
-		TeacherID:    req.TeacherID,
-		Venue:        req.Venue,
+		SectionID:    sectionID,
+		DayOrderID:   dayOrderID,
+		PeriodNumber: int32(req.PeriodNumber),
+		SubjectID:    subjectID,
+		StartTime:    pgtype.Time{Microseconds: int64(startTime.Hour()*3600+startTime.Minute()*60) * 1000000, Valid: true},
+		EndTime:      pgtype.Time{Microseconds: int64(endTime.Hour()*3600+endTime.Minute()*60) * 1000000, Valid: true},
 	}
 
 	period, err := h.repo.GetQueries().UpdatePeriod(r.Context(), params)
@@ -330,14 +429,14 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(err.Error(), "duplicate key") {
 			auth.WriteErrorResponse(w, http.StatusConflict, "Period already exists for this section, day order, and period number")
 		} else if strings.Contains(err.Error(), "foreign key") {
-			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section, day order, subject, or teacher ID")
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section, day order, or subject ID")
 		} else {
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to update period: database error")
 		}
 		return
 	}
 
-	log.Printf("Period updated successfully: Section %d, Day %d, Period %d (ID: %d)", period.SectionID, period.DayOrderID, period.PeriodNumber, period.ID)
+	log.Printf("Period updated successfully: Section %s, Day %s, Period %d (ID: %s)", period.SectionID, period.DayOrderID, period.PeriodNumber, period.ID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(period)
@@ -346,10 +445,16 @@ func (h *PeriodHandler) UpdatePeriod(w http.ResponseWriter, r *http.Request) {
 // DeletePeriod deletes a period
 func (h *PeriodHandler) DeletePeriod(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	if idStr == "" {
+		log.Printf("Delete period failed - Empty period ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Period ID is required")
+		return
+	}
+
+	id, err := uuid.Parse(idStr)
 	if err != nil {
 		log.Printf("Delete period failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period ID: must be a positive integer")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period ID: must be a valid UUID")
 		return
 	}
 
@@ -357,8 +462,8 @@ func (h *PeriodHandler) DeletePeriod(w http.ResponseWriter, r *http.Request) {
 	period, err := h.repo.GetQueries().GetPeriod(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Delete period failed - Period not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Period with ID %d not found", id))
+			log.Printf("Delete period failed - Period not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Period with ID %s not found", id))
 		} else {
 			log.Printf("Delete period failed - Database error checking existence: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to check period existence: database error")

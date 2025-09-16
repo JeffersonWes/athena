@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const countFacultySubjects = `-- name: CountFacultySubjects :one
@@ -21,97 +23,55 @@ func (q *Queries) CountFacultySubjects(ctx context.Context) (int64, error) {
 }
 
 const createFacultySubject = `-- name: CreateFacultySubject :one
-INSERT INTO faculty_subjects (subject_id, teacher_id, semester) 
-VALUES ($1, $2, $3) RETURNING id, subject_id, teacher_id, semester, created_at
+INSERT INTO faculty_subjects (subject_id, faculty_id) 
+VALUES ($1::uuid, $2::uuid) RETURNING id, subject_id, faculty_id, created_at
 `
 
 type CreateFacultySubjectParams struct {
-	SubjectID int64 `json:"subject_id"`
-	TeacherID int64 `json:"teacher_id"`
-	Semester  int32 `json:"semester"`
+	Column1 uuid.UUID `json:"column_1"`
+	Column2 uuid.UUID `json:"column_2"`
 }
 
 func (q *Queries) CreateFacultySubject(ctx context.Context, arg CreateFacultySubjectParams) (FacultySubject, error) {
-	row := q.db.QueryRow(ctx, createFacultySubject, arg.SubjectID, arg.TeacherID, arg.Semester)
+	row := q.db.QueryRow(ctx, createFacultySubject, arg.Column1, arg.Column2)
 	var i FacultySubject
 	err := row.Scan(
 		&i.ID,
 		&i.SubjectID,
-		&i.TeacherID,
-		&i.Semester,
+		&i.FacultyID,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const deleteFacultySubject = `-- name: DeleteFacultySubject :exec
-DELETE FROM faculty_subjects WHERE id = $1
+DELETE FROM faculty_subjects WHERE id = $1::uuid
 `
 
-func (q *Queries) DeleteFacultySubject(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteFacultySubject, id)
+func (q *Queries) DeleteFacultySubject(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteFacultySubject, dollar_1)
 	return err
 }
 
 const getFacultySubject = `-- name: GetFacultySubject :one
-SELECT id, subject_id, teacher_id, semester, created_at FROM faculty_subjects WHERE id = $1 LIMIT 1
+SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects WHERE id = $1::uuid LIMIT 1
 `
 
-func (q *Queries) GetFacultySubject(ctx context.Context, id int64) (FacultySubject, error) {
-	row := q.db.QueryRow(ctx, getFacultySubject, id)
+func (q *Queries) GetFacultySubject(ctx context.Context, dollar_1 uuid.UUID) (FacultySubject, error) {
+	row := q.db.QueryRow(ctx, getFacultySubject, dollar_1)
 	var i FacultySubject
 	err := row.Scan(
 		&i.ID,
 		&i.SubjectID,
-		&i.TeacherID,
-		&i.Semester,
+		&i.FacultyID,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const getFacultySubjectBySemester = `-- name: GetFacultySubjectBySemester :many
-SELECT id, subject_id, teacher_id, semester, created_at FROM faculty_subjects
-WHERE semester = $1
-ORDER BY subject_id, teacher_id
-LIMIT $2 OFFSET $3
-`
-
-type GetFacultySubjectBySemesterParams struct {
-	Semester int32 `json:"semester"`
-	Limit    int32 `json:"limit"`
-	Offset   int32 `json:"offset"`
-}
-
-func (q *Queries) GetFacultySubjectBySemester(ctx context.Context, arg GetFacultySubjectBySemesterParams) ([]FacultySubject, error) {
-	rows, err := q.db.Query(ctx, getFacultySubjectBySemester, arg.Semester, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []FacultySubject{}
-	for rows.Next() {
-		var i FacultySubject
-		if err := rows.Scan(
-			&i.ID,
-			&i.SubjectID,
-			&i.TeacherID,
-			&i.Semester,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listFacultySubjects = `-- name: ListFacultySubjects :many
-SELECT id, subject_id, teacher_id, semester, created_at FROM faculty_subjects
-ORDER BY semester, subject_id
+SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects
+ORDER BY subject_id
 LIMIT $1 OFFSET $2
 `
 
@@ -132,8 +92,7 @@ func (q *Queries) ListFacultySubjects(ctx context.Context, arg ListFacultySubjec
 		if err := rows.Scan(
 			&i.ID,
 			&i.SubjectID,
-			&i.TeacherID,
-			&i.Semester,
+			&i.FacultyID,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -147,20 +106,20 @@ func (q *Queries) ListFacultySubjects(ctx context.Context, arg ListFacultySubjec
 }
 
 const listFacultySubjectsBySubject = `-- name: ListFacultySubjectsBySubject :many
-SELECT id, subject_id, teacher_id, semester, created_at FROM faculty_subjects
-WHERE subject_id = $1
-ORDER BY semester, teacher_id
+SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects
+WHERE subject_id = $1::uuid
+ORDER BY faculty_id
 LIMIT $2 OFFSET $3
 `
 
 type ListFacultySubjectsBySubjectParams struct {
-	SubjectID int64 `json:"subject_id"`
-	Limit     int32 `json:"limit"`
-	Offset    int32 `json:"offset"`
+	Column1 uuid.UUID `json:"column_1"`
+	Limit   int32     `json:"limit"`
+	Offset  int32     `json:"offset"`
 }
 
 func (q *Queries) ListFacultySubjectsBySubject(ctx context.Context, arg ListFacultySubjectsBySubjectParams) ([]FacultySubject, error) {
-	rows, err := q.db.Query(ctx, listFacultySubjectsBySubject, arg.SubjectID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listFacultySubjectsBySubject, arg.Column1, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -171,8 +130,7 @@ func (q *Queries) ListFacultySubjectsBySubject(ctx context.Context, arg ListFacu
 		if err := rows.Scan(
 			&i.ID,
 			&i.SubjectID,
-			&i.TeacherID,
-			&i.Semester,
+			&i.FacultyID,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -186,20 +144,20 @@ func (q *Queries) ListFacultySubjectsBySubject(ctx context.Context, arg ListFacu
 }
 
 const listFacultySubjectsByTeacher = `-- name: ListFacultySubjectsByTeacher :many
-SELECT id, subject_id, teacher_id, semester, created_at FROM faculty_subjects
-WHERE teacher_id = $1
-ORDER BY semester, subject_id
+SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects
+WHERE faculty_id = $1::uuid
+ORDER BY subject_id
 LIMIT $2 OFFSET $3
 `
 
 type ListFacultySubjectsByTeacherParams struct {
-	TeacherID int64 `json:"teacher_id"`
-	Limit     int32 `json:"limit"`
-	Offset    int32 `json:"offset"`
+	Column1 uuid.UUID `json:"column_1"`
+	Limit   int32     `json:"limit"`
+	Offset  int32     `json:"offset"`
 }
 
 func (q *Queries) ListFacultySubjectsByTeacher(ctx context.Context, arg ListFacultySubjectsByTeacherParams) ([]FacultySubject, error) {
-	rows, err := q.db.Query(ctx, listFacultySubjectsByTeacher, arg.TeacherID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listFacultySubjectsByTeacher, arg.Column1, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -210,8 +168,7 @@ func (q *Queries) ListFacultySubjectsByTeacher(ctx context.Context, arg ListFacu
 		if err := rows.Scan(
 			&i.ID,
 			&i.SubjectID,
-			&i.TeacherID,
-			&i.Semester,
+			&i.FacultyID,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -226,31 +183,24 @@ func (q *Queries) ListFacultySubjectsByTeacher(ctx context.Context, arg ListFacu
 
 const updateFacultySubject = `-- name: UpdateFacultySubject :one
 UPDATE faculty_subjects
-SET subject_id = $2, teacher_id = $3, semester = $4
-WHERE id = $1
-RETURNING id, subject_id, teacher_id, semester, created_at
+SET subject_id = $2::uuid, faculty_id = $3::uuid
+WHERE id = $1::uuid
+RETURNING id, subject_id, faculty_id, created_at
 `
 
 type UpdateFacultySubjectParams struct {
-	ID        int64 `json:"id"`
-	SubjectID int64 `json:"subject_id"`
-	TeacherID int64 `json:"teacher_id"`
-	Semester  int32 `json:"semester"`
+	Column1 uuid.UUID `json:"column_1"`
+	Column2 uuid.UUID `json:"column_2"`
+	Column3 uuid.UUID `json:"column_3"`
 }
 
 func (q *Queries) UpdateFacultySubject(ctx context.Context, arg UpdateFacultySubjectParams) (FacultySubject, error) {
-	row := q.db.QueryRow(ctx, updateFacultySubject,
-		arg.ID,
-		arg.SubjectID,
-		arg.TeacherID,
-		arg.Semester,
-	)
+	row := q.db.QueryRow(ctx, updateFacultySubject, arg.Column1, arg.Column2, arg.Column3)
 	var i FacultySubject
 	err := row.Scan(
 		&i.ID,
 		&i.SubjectID,
-		&i.TeacherID,
-		&i.Semester,
+		&i.FacultyID,
 		&i.CreatedAt,
 	)
 	return i, err

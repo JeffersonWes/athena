@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/repository"
@@ -25,7 +26,7 @@ func (s *LeaveRequestService) CreateLeaveRequest(ctx context.Context, params db.
 }
 
 // UpdateLeaveRequestStatus updates the status of a leave request with authorization checks
-func (s *LeaveRequestService) UpdateLeaveRequestStatus(ctx context.Context, requestID int64, status string, userID int64, userRole string) (db.LeaveRequest, error) {
+func (s *LeaveRequestService) UpdateLeaveRequestStatus(ctx context.Context, requestID uuid.UUID, status string, userID uuid.UUID, userRole string) (db.LeaveRequest, error) {
 	// Get the request to check authorization
 	request, err := s.repo.GetQueries().GetLeaveRequest(ctx, requestID)
 	if err != nil {
@@ -73,7 +74,7 @@ func (s *LeaveRequestService) ListAllLeaveRequests(ctx context.Context, limit, o
 }
 
 // ListLeaveRequestsByStudent lists leave requests for a specific student with pagination
-func (s *LeaveRequestService) ListLeaveRequestsByStudent(ctx context.Context, studentID int64, limit, offset int32) ([]db.LeaveRequest, error) {
+func (s *LeaveRequestService) ListLeaveRequestsByStudent(ctx context.Context, studentID uuid.UUID, limit, offset int32) ([]db.LeaveRequest, error) {
 	params := db.ListLeaveRequestsByStudentParams{
 		StudentID: studentID,
 		Limit:     limit,
@@ -83,7 +84,7 @@ func (s *LeaveRequestService) ListLeaveRequestsByStudent(ctx context.Context, st
 }
 
 // DeleteLeaveRequest deletes a leave request with authorization checks
-func (s *LeaveRequestService) DeleteLeaveRequest(ctx context.Context, requestID int64, userID int64, userRole string) error {
+func (s *LeaveRequestService) DeleteLeaveRequest(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, userRole string) error {
 	// Get the request to check authorization
 	request, err := s.repo.GetQueries().GetLeaveRequest(ctx, requestID)
 	if err != nil {
@@ -118,7 +119,7 @@ func (s *LeaveRequestService) DeleteLeaveRequest(ctx context.Context, requestID 
 }
 
 // UpdateLeaveRequest updates a leave request with authorization checks
-func (s *LeaveRequestService) UpdateLeaveRequest(ctx context.Context, params db.UpdateLeaveRequestParams, userID int64, userRole string) (db.LeaveRequest, error) {
+func (s *LeaveRequestService) UpdateLeaveRequest(ctx context.Context, params db.UpdateLeaveRequestParams, userID uuid.UUID, userRole string) (db.LeaveRequest, error) {
 	// Get the request to check authorization
 	request, err := s.repo.GetQueries().GetLeaveRequest(ctx, params.ID)
 	if err != nil {

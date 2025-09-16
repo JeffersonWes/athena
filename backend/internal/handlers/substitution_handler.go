@@ -3,10 +3,10 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -23,9 +23,9 @@ func NewSubstitutionHandler(service *service.SubstitutionService) *SubstitutionH
 
 func (h *SubstitutionHandler) CreateSubstitution(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		PeriodID            int64  `json:"period_id"`
-		AbsentTeacherID     int64  `json:"absent_teacher_id"`
-		SubstituteTeacherID int64  `json:"substitute_teacher_id"`
+		PeriodID            string `json:"period_id"`
+		AbsentTeacherID     string `json:"absent_teacher_id"`
+		SubstituteTeacherID string `json:"substitute_teacher_id"`
 		SubstitutionDate    string `json:"substitution_date"` // YYYY-MM-DD format
 	}
 
@@ -34,8 +34,27 @@ func (h *SubstitutionHandler) CreateSubstitution(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if req.PeriodID == 0 || req.AbsentTeacherID == 0 || req.SubstituteTeacherID == 0 || req.SubstitutionDate == "" {
+	if req.PeriodID == "" || req.AbsentTeacherID == "" || req.SubstituteTeacherID == "" || req.SubstitutionDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
+		return
+	}
+
+	// Parse UUIDs
+	periodID, err := uuid.Parse(req.PeriodID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period ID: must be a valid UUID")
+		return
+	}
+
+	absentTeacherID, err := uuid.Parse(req.AbsentTeacherID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid absent teacher ID: must be a valid UUID")
+		return
+	}
+
+	substituteTeacherID, err := uuid.Parse(req.SubstituteTeacherID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid substitute teacher ID: must be a valid UUID")
 		return
 	}
 
@@ -47,9 +66,9 @@ func (h *SubstitutionHandler) CreateSubstitution(w http.ResponseWriter, r *http.
 	}
 
 	params := db.CreateSubstitutionParams{
-		PeriodID:            req.PeriodID,
-		AbsentTeacherID:     req.AbsentTeacherID,
-		SubstituteTeacherID: req.SubstituteTeacherID,
+		PeriodID:            periodID,
+		AbsentTeacherID:     absentTeacherID,
+		SubstituteTeacherID: substituteTeacherID,
 		SubstitutionDate:    pgtype.Date{Time: date, Valid: true},
 	}
 
@@ -68,18 +87,17 @@ func (h *SubstitutionHandler) GetActiveSubstitutions(w http.ResponseWriter, r *h
 	sectionIDStr := chi.URLParam(r, "section_id")
 	dayOrderIDStr := chi.URLParam(r, "day_order_id")
 
-	sectionID, err := strconv.ParseInt(sectionIDStr, 10, 64)
+	sectionID, err := uuid.Parse(sectionIDStr)
 	if err != nil {
-		http.Error(w, "Invalid section ID", http.StatusBadRequest)
+		http.Error(w, "Invalid section ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
-	dayOrderID64, err := strconv.ParseInt(dayOrderIDStr, 10, 32)
+	dayOrderID, err := uuid.Parse(dayOrderIDStr)
 	if err != nil {
-		http.Error(w, "Invalid day order ID", http.StatusBadRequest)
+		http.Error(w, "Invalid day order ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
-	dayOrderID := int32(dayOrderID64)
 
 	substitutions, err := h.service.GetActiveSubstitutionsBySectionAndDay(r.Context(), sectionID, dayOrderID)
 	if err != nil {
@@ -126,15 +144,15 @@ func (h *SubstitutionHandler) GetMyActiveSubstitutions(w http.ResponseWriter, r 
 // DeleteSubstitution deletes a substitution
 func (h *SubstitutionHandler) DeleteSubstitution(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "Invalid substitution ID", http.StatusBadRequest)
+		http.Error(w, "Invalid substitution ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -161,16 +179,16 @@ func (h *SubstitutionHandler) DeleteSubstitution(w http.ResponseWriter, r *http.
 // UpdateSubstitution updates a substitution
 func (h *SubstitutionHandler) UpdateSubstitution(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "Invalid substitution ID", http.StatusBadRequest)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid substitution ID: must be a valid UUID")
 		return
 	}
 
 	var req struct {
-		PeriodID            int64  `json:"period_id"`
-		AbsentTeacherID     int64  `json:"absent_teacher_id"`
-		SubstituteTeacherID int64  `json:"substitute_teacher_id"`
+		PeriodID            string `json:"period_id"`
+		AbsentTeacherID     string `json:"absent_teacher_id"`
+		SubstituteTeacherID string `json:"substitute_teacher_id"`
 		SubstitutionDate    string `json:"substitution_date"` // YYYY-MM-DD format
 	}
 
@@ -179,8 +197,27 @@ func (h *SubstitutionHandler) UpdateSubstitution(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if req.PeriodID == 0 || req.AbsentTeacherID == 0 || req.SubstituteTeacherID == 0 || req.SubstitutionDate == "" {
+	if req.PeriodID == "" || req.AbsentTeacherID == "" || req.SubstituteTeacherID == "" || req.SubstitutionDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
+		return
+	}
+
+	// Parse UUIDs
+	periodID, err := uuid.Parse(req.PeriodID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid period ID: must be a valid UUID")
+		return
+	}
+
+	absentTeacherID, err := uuid.Parse(req.AbsentTeacherID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid absent teacher ID: must be a valid UUID")
+		return
+	}
+
+	substituteTeacherID, err := uuid.Parse(req.SubstituteTeacherID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid substitute teacher ID: must be a valid UUID")
 		return
 	}
 
@@ -193,7 +230,7 @@ func (h *SubstitutionHandler) UpdateSubstitution(w http.ResponseWriter, r *http.
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -207,9 +244,9 @@ func (h *SubstitutionHandler) UpdateSubstitution(w http.ResponseWriter, r *http.
 
 	params := db.UpdateSubstitutionParams{
 		ID:                  id,
-		PeriodID:            req.PeriodID,
-		AbsentTeacherID:     req.AbsentTeacherID,
-		SubstituteTeacherID: req.SubstituteTeacherID,
+		PeriodID:            periodID,
+		AbsentTeacherID:     absentTeacherID,
+		SubstituteTeacherID: substituteTeacherID,
 		SubstitutionDate:    pgtype.Date{Time: date, Valid: true},
 	}
 

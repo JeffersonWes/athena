@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/storage"
+	"github.com/google/uuid"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 )
@@ -105,7 +106,7 @@ func (fs *FileService) ValidateFile(filename string, contentType string, size in
 }
 
 // GeneratePreSignedUploadURL creates a pre-signed URL for direct upload to GCS
-func (fs *FileService) GeneratePreSignedUploadURL(ctx context.Context, filename string, contentType string, userID int64, category string) (*PreSignedURLResponse, error) {
+func (fs *FileService) GeneratePreSignedUploadURL(ctx context.Context, filename string, contentType string, userID uuid.UUID, category string) (*PreSignedURLResponse, error) {
 	// Validate file
 	if err := fs.ValidateFile(filename, contentType, 0, DefaultFileValidation); err != nil {
 		return nil, fmt.Errorf("file validation failed: %w", err)
@@ -114,7 +115,7 @@ func (fs *FileService) GeneratePreSignedUploadURL(ctx context.Context, filename 
 	timestamp := time.Now().Unix()
 	ext := filepath.Ext(filename)
 	baseFilename := strings.TrimSuffix(filename, ext)
-	fileKey := fmt.Sprintf("%s/%d/%d_%s%s", category, userID, timestamp, baseFilename, ext)
+	fileKey := fmt.Sprintf("%s/%s/%d_%s%s", category, userID.String(), timestamp, baseFilename, ext)
 
 	expiration := 15 * time.Minute
 	expiresAt := time.Now().Add(expiration)
@@ -167,8 +168,8 @@ func (fs *FileService) DeleteFile(ctx context.Context, fileKey string) error {
 }
 
 // ListUserFiles lists files for a specific user
-func (fs *FileService) ListUserFiles(ctx context.Context, userID int64, category string) ([]*storage.ObjectAttrs, error) {
-	prefix := fmt.Sprintf("%s/%d/", category, userID)
+func (fs *FileService) ListUserFiles(ctx context.Context, userID uuid.UUID, category string) ([]*storage.ObjectAttrs, error) {
+	prefix := fmt.Sprintf("%s/%s/", category, userID.String())
 
 	query := &storage.Query{Prefix: prefix}
 	it := fs.bucket.Objects(ctx, query)

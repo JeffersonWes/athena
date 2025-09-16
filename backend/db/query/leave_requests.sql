@@ -36,7 +36,7 @@ RETURNING *;
 
 -- name: UpdateLeaveRequest :one
 UPDATE leave_requests
-SET tutor_id = $2, parent_contact = $3, reason = $4, document_url = $5, status = $6, start_date = $7, end_date = $8
+SET tutor_id = $2, parent_contact = $3, reason = $4, document_url = $5, status = $6, start_date = $7, end_date = $8, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
 

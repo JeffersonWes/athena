@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -23,8 +24,8 @@ func NewOnDutyHandler(service *service.OnDutyService) *OnDutyHandler {
 
 func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		TutorID   int64  `json:"tutor_id"`
-		HodID     int64  `json:"hod_id"`
+		TutorID   string `json:"tutor_id"`
+		HodID     string `json:"hod_id"`
 		Reason    string `json:"reason"`
 		StartDate string `json:"start_date"` // YYYY-MM-DD format
 		EndDate   string `json:"end_date"`   // YYYY-MM-DD format
@@ -35,7 +36,7 @@ func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if req.TutorID == 0 || req.HodID == 0 || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
+	if req.TutorID == "" || req.HodID == "" || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
 		return
 	}
@@ -65,15 +66,28 @@ func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated: "+err.Error())
 		return
 	}
-	if userID == 0 {
+	if userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User ID is zero")
+		return
+	}
+
+	// Parse UUID strings
+	tutorID, err := uuid.Parse(req.TutorID)
+	if err != nil {
+		http.Error(w, "Invalid tutor ID: must be a valid UUID", http.StatusBadRequest)
+		return
+	}
+
+	hodID, err := uuid.Parse(req.HodID)
+	if err != nil {
+		http.Error(w, "Invalid HOD ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	params := db.CreateOnDutyRequestParams{
 		StudentID:   userID,
-		TutorID:     req.TutorID,
-		HodID:       req.HodID,
+		TutorID:     tutorID,
+		HodID:       hodID,
 		DocumentUrl: pgtype.Text{String: "", Valid: false},
 		Reason:      pgtype.Text{String: req.Reason, Valid: true},
 		Status:      pgtype.Text{String: "pending", Valid: true},
@@ -95,15 +109,15 @@ func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 // ApproveByTutor approves an on-duty request by tutor
 func (h *OnDutyHandler) ApproveByTutor(w http.ResponseWriter, r *http.Request) {
 	requestIDStr := chi.URLParam(r, "id")
-	requestID, err := strconv.ParseInt(requestIDStr, 10, 64)
+	requestID, err := uuid.Parse(requestIDStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -122,15 +136,15 @@ func (h *OnDutyHandler) ApproveByTutor(w http.ResponseWriter, r *http.Request) {
 // ApproveByHOD approves an on-duty request by HOD
 func (h *OnDutyHandler) ApproveByHOD(w http.ResponseWriter, r *http.Request) {
 	requestIDStr := chi.URLParam(r, "id")
-	requestID, err := strconv.ParseInt(requestIDStr, 10, 64)
+	requestID, err := uuid.Parse(requestIDStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -149,9 +163,9 @@ func (h *OnDutyHandler) ApproveByHOD(w http.ResponseWriter, r *http.Request) {
 // RejectRequest rejects an on-duty request
 func (h *OnDutyHandler) RejectRequest(w http.ResponseWriter, r *http.Request) {
 	requestIDStr := chi.URLParam(r, "id")
-	requestID, err := strconv.ParseInt(requestIDStr, 10, 64)
+	requestID, err := uuid.Parse(requestIDStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
@@ -171,7 +185,7 @@ func (h *OnDutyHandler) RejectRequest(w http.ResponseWriter, r *http.Request) {
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -216,7 +230,7 @@ func (h *OnDutyHandler) ListOnDutyRequests(w http.ResponseWriter, r *http.Reques
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -251,15 +265,15 @@ func (h *OnDutyHandler) ListOnDutyRequests(w http.ResponseWriter, r *http.Reques
 // DeleteOnDutyRequest deletes an on-duty request
 func (h *OnDutyHandler) DeleteOnDutyRequest(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -286,15 +300,15 @@ func (h *OnDutyHandler) DeleteOnDutyRequest(w http.ResponseWriter, r *http.Reque
 // UpdateOnDutyRequest updates an on-duty request
 func (h *OnDutyHandler) UpdateOnDutyRequest(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	var req struct {
-		TutorID   int64  `json:"tutor_id"`
-		HodID     int64  `json:"hod_id"`
+		TutorID   string `json:"tutor_id"`
+		HodID     string `json:"hod_id"`
 		Reason    string `json:"reason"`
 		StartDate string `json:"start_date"` // YYYY-MM-DD format
 		EndDate   string `json:"end_date"`   // YYYY-MM-DD format
@@ -305,7 +319,7 @@ func (h *OnDutyHandler) UpdateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if req.TutorID == 0 || req.HodID == 0 || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
+	if req.TutorID == "" || req.HodID == "" || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
 		return
 	}
@@ -331,7 +345,7 @@ func (h *OnDutyHandler) UpdateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -343,8 +357,33 @@ func (h *OnDutyHandler) UpdateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// Parse UUID strings
+	tutorID, err := uuid.Parse(req.TutorID)
+	if err != nil {
+		http.Error(w, "Invalid tutor ID: must be a valid UUID", http.StatusBadRequest)
+		return
+	}
+
+	hodID, err := uuid.Parse(req.HodID)
+	if err != nil {
+		http.Error(w, "Invalid HOD ID: must be a valid UUID", http.StatusBadRequest)
+		return
+	}
+
+	// Create update parameters
+	updateParams := db.UpdateOnDutyRequestParams{
+		ID:          id,
+		TutorID:     tutorID,
+		HodID:       hodID,
+		DocumentUrl: pgtype.Text{String: "", Valid: false}, // Keep existing document URL
+		Reason:      pgtype.Text{String: req.Reason, Valid: true},
+		Status:      pgtype.Text{String: "pending", Valid: true}, // Default status
+		StartDate:   pgtype.Date{Time: startDate, Valid: true},
+		EndDate:     pgtype.Date{Time: endDate, Valid: true},
+	}
+
 	// Update the request
-	onDutyRequest, err := h.service.UpdateOnDutyRequest(r.Context(), id, req.TutorID, req.HodID, req.Reason, startDate, endDate, userID, userRole)
+	onDutyRequest, err := h.service.UpdateOnDutyRequest(r.Context(), updateParams, userID, userRole)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

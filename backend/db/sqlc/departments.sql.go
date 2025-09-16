@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const countDepartments = `-- name: CountDepartments :one
@@ -32,20 +34,20 @@ func (q *Queries) CreateDepartment(ctx context.Context, name string) (Department
 }
 
 const deleteDepartment = `-- name: DeleteDepartment :exec
-DELETE FROM departments WHERE id = $1
+DELETE FROM departments WHERE id = $1::uuid
 `
 
-func (q *Queries) DeleteDepartment(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteDepartment, id)
+func (q *Queries) DeleteDepartment(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDepartment, dollar_1)
 	return err
 }
 
 const getDepartment = `-- name: GetDepartment :one
-SELECT id, name, created_at FROM departments WHERE id = $1 LIMIT 1
+SELECT id, name, created_at FROM departments WHERE id = $1::uuid LIMIT 1
 `
 
-func (q *Queries) GetDepartment(ctx context.Context, id int64) (Department, error) {
-	row := q.db.QueryRow(ctx, getDepartment, id)
+func (q *Queries) GetDepartment(ctx context.Context, dollar_1 uuid.UUID) (Department, error) {
+	row := q.db.QueryRow(ctx, getDepartment, dollar_1)
 	var i Department
 	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
@@ -96,17 +98,17 @@ func (q *Queries) ListDepartments(ctx context.Context, arg ListDepartmentsParams
 const updateDepartment = `-- name: UpdateDepartment :one
 UPDATE departments
 SET name = $2
-WHERE id = $1
+WHERE id = $1::uuid
 RETURNING id, name, created_at
 `
 
 type UpdateDepartmentParams struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	Column1 uuid.UUID `json:"column_1"`
+	Name    string    `json:"name"`
 }
 
 func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error) {
-	row := q.db.QueryRow(ctx, updateDepartment, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, updateDepartment, arg.Column1, arg.Name)
 	var i Department
 	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err

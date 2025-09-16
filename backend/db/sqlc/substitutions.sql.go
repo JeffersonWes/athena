@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -24,13 +25,13 @@ func (q *Queries) CountSubstitutions(ctx context.Context) (int64, error) {
 
 const createSubstitution = `-- name: CreateSubstitution :one
 INSERT INTO substitutions (period_id, absent_teacher_id, substitute_teacher_id, substitution_date) 
-VALUES ($1, $2, $3, $4) RETURNING id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at
+VALUES ($1, $2, $3, $4) RETURNING id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at
 `
 
 type CreateSubstitutionParams struct {
-	PeriodID            int64       `json:"period_id"`
-	AbsentTeacherID     int64       `json:"absent_teacher_id"`
-	SubstituteTeacherID int64       `json:"substitute_teacher_id"`
+	PeriodID            uuid.UUID   `json:"period_id"`
+	AbsentTeacherID     uuid.UUID   `json:"absent_teacher_id"`
+	SubstituteTeacherID uuid.UUID   `json:"substitute_teacher_id"`
 	SubstitutionDate    pgtype.Date `json:"substitution_date"`
 }
 
@@ -48,7 +49,10 @@ func (q *Queries) CreateSubstitution(ctx context.Context, arg CreateSubstitution
 		&i.AbsentTeacherID,
 		&i.SubstituteTeacherID,
 		&i.SubstitutionDate,
+		&i.Reason,
+		&i.Status,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -57,13 +61,13 @@ const deleteSubstitution = `-- name: DeleteSubstitution :exec
 DELETE FROM substitutions WHERE id = $1
 `
 
-func (q *Queries) DeleteSubstitution(ctx context.Context, id int64) error {
+func (q *Queries) DeleteSubstitution(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteSubstitution, id)
 	return err
 }
 
 const getActiveSubstitutionsBySectionAndDay = `-- name: GetActiveSubstitutionsBySectionAndDay :many
-SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, sub.name as subject_name, 
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.reason, s.status, s.created_at, s.updated_at, p.period_number, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name
 FROM substitutions s
 JOIN periods p ON s.period_id = p.id
@@ -75,19 +79,21 @@ ORDER BY p.period_number
 `
 
 type GetActiveSubstitutionsBySectionAndDayParams struct {
-	SectionID  int64 `json:"section_id"`
-	DayOrderID int32 `json:"day_order_id"`
+	SectionID  uuid.UUID `json:"section_id"`
+	DayOrderID uuid.UUID `json:"day_order_id"`
 }
 
 type GetActiveSubstitutionsBySectionAndDayRow struct {
-	ID                    int64              `json:"id"`
-	PeriodID              int64              `json:"period_id"`
-	AbsentTeacherID       int64              `json:"absent_teacher_id"`
-	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	ID                    uuid.UUID          `json:"id"`
+	PeriodID              uuid.UUID          `json:"period_id"`
+	AbsentTeacherID       uuid.UUID          `json:"absent_teacher_id"`
+	SubstituteTeacherID   uuid.UUID          `json:"substitute_teacher_id"`
 	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	Reason                pgtype.Text        `json:"reason"`
+	Status                pgtype.Text        `json:"status"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	PeriodNumber          int32              `json:"period_number"`
-	Venue                 string             `json:"venue"`
 	SubjectName           string             `json:"subject_name"`
 	AbsentTeacherName     string             `json:"absent_teacher_name"`
 	SubstituteTeacherName string             `json:"substitute_teacher_name"`
@@ -108,9 +114,11 @@ func (q *Queries) GetActiveSubstitutionsBySectionAndDay(ctx context.Context, arg
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.PeriodNumber,
-			&i.Venue,
 			&i.SubjectName,
 			&i.AbsentTeacherName,
 			&i.SubstituteTeacherName,
@@ -126,7 +134,7 @@ func (q *Queries) GetActiveSubstitutionsBySectionAndDay(ctx context.Context, arg
 }
 
 const getActiveSubstitutionsToday = `-- name: GetActiveSubstitutionsToday :many
-SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.reason, s.status, s.created_at, s.updated_at, p.period_number, p.section_id, p.day_order_id, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
        sec.name as section_name, dept.name as department_name
 FROM substitutions s
@@ -141,16 +149,18 @@ ORDER BY p.period_number
 `
 
 type GetActiveSubstitutionsTodayRow struct {
-	ID                    int64              `json:"id"`
-	PeriodID              int64              `json:"period_id"`
-	AbsentTeacherID       int64              `json:"absent_teacher_id"`
-	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	ID                    uuid.UUID          `json:"id"`
+	PeriodID              uuid.UUID          `json:"period_id"`
+	AbsentTeacherID       uuid.UUID          `json:"absent_teacher_id"`
+	SubstituteTeacherID   uuid.UUID          `json:"substitute_teacher_id"`
 	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	Reason                pgtype.Text        `json:"reason"`
+	Status                pgtype.Text        `json:"status"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	PeriodNumber          int32              `json:"period_number"`
-	Venue                 string             `json:"venue"`
-	SectionID             int64              `json:"section_id"`
-	DayOrderID            int32              `json:"day_order_id"`
+	SectionID             uuid.UUID          `json:"section_id"`
+	DayOrderID            uuid.UUID          `json:"day_order_id"`
 	SubjectName           string             `json:"subject_name"`
 	AbsentTeacherName     string             `json:"absent_teacher_name"`
 	SubstituteTeacherName string             `json:"substitute_teacher_name"`
@@ -173,9 +183,11 @@ func (q *Queries) GetActiveSubstitutionsToday(ctx context.Context) ([]GetActiveS
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.PeriodNumber,
-			&i.Venue,
 			&i.SectionID,
 			&i.DayOrderID,
 			&i.SubjectName,
@@ -195,7 +207,7 @@ func (q *Queries) GetActiveSubstitutionsToday(ctx context.Context) ([]GetActiveS
 }
 
 const getMyActiveSubstitutionsAsStudent = `-- name: GetMyActiveSubstitutionsAsStudent :many
-SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.reason, s.status, s.created_at, s.updated_at, p.period_number, p.section_id, p.day_order_id, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
        sec.name as section_name, dept.name as department_name
 FROM substitutions s
@@ -211,16 +223,18 @@ ORDER BY p.period_number
 `
 
 type GetMyActiveSubstitutionsAsStudentRow struct {
-	ID                    int64              `json:"id"`
-	PeriodID              int64              `json:"period_id"`
-	AbsentTeacherID       int64              `json:"absent_teacher_id"`
-	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	ID                    uuid.UUID          `json:"id"`
+	PeriodID              uuid.UUID          `json:"period_id"`
+	AbsentTeacherID       uuid.UUID          `json:"absent_teacher_id"`
+	SubstituteTeacherID   uuid.UUID          `json:"substitute_teacher_id"`
 	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	Reason                pgtype.Text        `json:"reason"`
+	Status                pgtype.Text        `json:"status"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	PeriodNumber          int32              `json:"period_number"`
-	Venue                 string             `json:"venue"`
-	SectionID             int64              `json:"section_id"`
-	DayOrderID            int32              `json:"day_order_id"`
+	SectionID             uuid.UUID          `json:"section_id"`
+	DayOrderID            uuid.UUID          `json:"day_order_id"`
 	SubjectName           string             `json:"subject_name"`
 	AbsentTeacherName     string             `json:"absent_teacher_name"`
 	SubstituteTeacherName string             `json:"substitute_teacher_name"`
@@ -228,7 +242,7 @@ type GetMyActiveSubstitutionsAsStudentRow struct {
 	DepartmentName        string             `json:"department_name"`
 }
 
-func (q *Queries) GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID int64) ([]GetMyActiveSubstitutionsAsStudentRow, error) {
+func (q *Queries) GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID uuid.UUID) ([]GetMyActiveSubstitutionsAsStudentRow, error) {
 	rows, err := q.db.Query(ctx, getMyActiveSubstitutionsAsStudent, sectionID)
 	if err != nil {
 		return nil, err
@@ -243,9 +257,11 @@ func (q *Queries) GetMyActiveSubstitutionsAsStudent(ctx context.Context, section
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.PeriodNumber,
-			&i.Venue,
 			&i.SectionID,
 			&i.DayOrderID,
 			&i.SubjectName,
@@ -265,7 +281,7 @@ func (q *Queries) GetMyActiveSubstitutionsAsStudent(ctx context.Context, section
 }
 
 const getMyActiveSubstitutionsAsTeacher = `-- name: GetMyActiveSubstitutionsAsTeacher :many
-SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.created_at, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+SELECT s.id, s.period_id, s.absent_teacher_id, s.substitute_teacher_id, s.substitution_date, s.reason, s.status, s.created_at, s.updated_at, p.period_number, p.section_id, p.day_order_id, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
        sec.name as section_name, dept.name as department_name
 FROM substitutions s
@@ -281,16 +297,18 @@ ORDER BY p.period_number
 `
 
 type GetMyActiveSubstitutionsAsTeacherRow struct {
-	ID                    int64              `json:"id"`
-	PeriodID              int64              `json:"period_id"`
-	AbsentTeacherID       int64              `json:"absent_teacher_id"`
-	SubstituteTeacherID   int64              `json:"substitute_teacher_id"`
+	ID                    uuid.UUID          `json:"id"`
+	PeriodID              uuid.UUID          `json:"period_id"`
+	AbsentTeacherID       uuid.UUID          `json:"absent_teacher_id"`
+	SubstituteTeacherID   uuid.UUID          `json:"substitute_teacher_id"`
 	SubstitutionDate      pgtype.Date        `json:"substitution_date"`
+	Reason                pgtype.Text        `json:"reason"`
+	Status                pgtype.Text        `json:"status"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	PeriodNumber          int32              `json:"period_number"`
-	Venue                 string             `json:"venue"`
-	SectionID             int64              `json:"section_id"`
-	DayOrderID            int32              `json:"day_order_id"`
+	SectionID             uuid.UUID          `json:"section_id"`
+	DayOrderID            uuid.UUID          `json:"day_order_id"`
 	SubjectName           string             `json:"subject_name"`
 	AbsentTeacherName     string             `json:"absent_teacher_name"`
 	SubstituteTeacherName string             `json:"substitute_teacher_name"`
@@ -298,7 +316,7 @@ type GetMyActiveSubstitutionsAsTeacherRow struct {
 	DepartmentName        string             `json:"department_name"`
 }
 
-func (q *Queries) GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID int64) ([]GetMyActiveSubstitutionsAsTeacherRow, error) {
+func (q *Queries) GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID uuid.UUID) ([]GetMyActiveSubstitutionsAsTeacherRow, error) {
 	rows, err := q.db.Query(ctx, getMyActiveSubstitutionsAsTeacher, absentTeacherID)
 	if err != nil {
 		return nil, err
@@ -313,9 +331,11 @@ func (q *Queries) GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentT
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.PeriodNumber,
-			&i.Venue,
 			&i.SectionID,
 			&i.DayOrderID,
 			&i.SubjectName,
@@ -335,10 +355,10 @@ func (q *Queries) GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentT
 }
 
 const getSubstitution = `-- name: GetSubstitution :one
-SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at FROM substitutions WHERE id = $1 LIMIT 1
+SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at FROM substitutions WHERE id = $1 LIMIT 1
 `
 
-func (q *Queries) GetSubstitution(ctx context.Context, id int64) (Substitution, error) {
+func (q *Queries) GetSubstitution(ctx context.Context, id uuid.UUID) (Substitution, error) {
 	row := q.db.QueryRow(ctx, getSubstitution, id)
 	var i Substitution
 	err := row.Scan(
@@ -347,18 +367,21 @@ func (q *Queries) GetSubstitution(ctx context.Context, id int64) (Substitution, 
 		&i.AbsentTeacherID,
 		&i.SubstituteTeacherID,
 		&i.SubstitutionDate,
+		&i.Reason,
+		&i.Status,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const getSubstitutionForUpdate = `-- name: GetSubstitutionForUpdate :one
-SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at FROM substitutions 
+SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at FROM substitutions 
 WHERE id = $1 
 FOR UPDATE
 `
 
-func (q *Queries) GetSubstitutionForUpdate(ctx context.Context, id int64) (Substitution, error) {
+func (q *Queries) GetSubstitutionForUpdate(ctx context.Context, id uuid.UUID) (Substitution, error) {
 	row := q.db.QueryRow(ctx, getSubstitutionForUpdate, id)
 	var i Substitution
 	err := row.Scan(
@@ -367,13 +390,16 @@ func (q *Queries) GetSubstitutionForUpdate(ctx context.Context, id int64) (Subst
 		&i.AbsentTeacherID,
 		&i.SubstituteTeacherID,
 		&i.SubstitutionDate,
+		&i.Reason,
+		&i.Status,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listSubstitutions = `-- name: ListSubstitutions :many
-SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at FROM substitutions
+SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at FROM substitutions
 ORDER BY substitution_date DESC, period_id
 LIMIT $1 OFFSET $2
 `
@@ -398,7 +424,10 @@ func (q *Queries) ListSubstitutions(ctx context.Context, arg ListSubstitutionsPa
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -411,7 +440,7 @@ func (q *Queries) ListSubstitutions(ctx context.Context, arg ListSubstitutionsPa
 }
 
 const listSubstitutionsByDate = `-- name: ListSubstitutionsByDate :many
-SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at FROM substitutions
+SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at FROM substitutions
 WHERE substitution_date = $1
 ORDER BY period_id
 LIMIT $2 OFFSET $3
@@ -438,7 +467,10 @@ func (q *Queries) ListSubstitutionsByDate(ctx context.Context, arg ListSubstitut
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -451,16 +483,16 @@ func (q *Queries) ListSubstitutionsByDate(ctx context.Context, arg ListSubstitut
 }
 
 const listSubstitutionsByTeacher = `-- name: ListSubstitutionsByTeacher :many
-SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at FROM substitutions
+SELECT id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at FROM substitutions
 WHERE absent_teacher_id = $1 OR substitute_teacher_id = $1
 ORDER BY substitution_date DESC
 LIMIT $2 OFFSET $3
 `
 
 type ListSubstitutionsByTeacherParams struct {
-	AbsentTeacherID int64 `json:"absent_teacher_id"`
-	Limit           int32 `json:"limit"`
-	Offset          int32 `json:"offset"`
+	AbsentTeacherID uuid.UUID `json:"absent_teacher_id"`
+	Limit           int32     `json:"limit"`
+	Offset          int32     `json:"offset"`
 }
 
 func (q *Queries) ListSubstitutionsByTeacher(ctx context.Context, arg ListSubstitutionsByTeacherParams) ([]Substitution, error) {
@@ -478,7 +510,10 @@ func (q *Queries) ListSubstitutionsByTeacher(ctx context.Context, arg ListSubsti
 			&i.AbsentTeacherID,
 			&i.SubstituteTeacherID,
 			&i.SubstitutionDate,
+			&i.Reason,
+			&i.Status,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -494,14 +529,14 @@ const updateSubstitution = `-- name: UpdateSubstitution :one
 UPDATE substitutions
 SET period_id = $2, absent_teacher_id = $3, substitute_teacher_id = $4, substitution_date = $5
 WHERE id = $1
-RETURNING id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, created_at
+RETURNING id, period_id, absent_teacher_id, substitute_teacher_id, substitution_date, reason, status, created_at, updated_at
 `
 
 type UpdateSubstitutionParams struct {
-	ID                  int64       `json:"id"`
-	PeriodID            int64       `json:"period_id"`
-	AbsentTeacherID     int64       `json:"absent_teacher_id"`
-	SubstituteTeacherID int64       `json:"substitute_teacher_id"`
+	ID                  uuid.UUID   `json:"id"`
+	PeriodID            uuid.UUID   `json:"period_id"`
+	AbsentTeacherID     uuid.UUID   `json:"absent_teacher_id"`
+	SubstituteTeacherID uuid.UUID   `json:"substitute_teacher_id"`
 	SubstitutionDate    pgtype.Date `json:"substitution_date"`
 }
 
@@ -520,7 +555,10 @@ func (q *Queries) UpdateSubstitution(ctx context.Context, arg UpdateSubstitution
 		&i.AbsentTeacherID,
 		&i.SubstituteTeacherID,
 		&i.SubstitutionDate,
+		&i.Reason,
+		&i.Status,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

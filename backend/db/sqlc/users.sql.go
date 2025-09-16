@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -38,7 +39,7 @@ INSERT INTO users (
   email, password_hash, full_name, role, department_id, section_id, year
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at
+) RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -46,8 +47,8 @@ type CreateUserParams struct {
 	PasswordHash string      `json:"password_hash"`
 	FullName     string      `json:"full_name"`
 	Role         string      `json:"role"`
-	DepartmentID pgtype.Int8 `json:"department_id"`
-	SectionID    pgtype.Int8 `json:"section_id"`
+	DepartmentID pgtype.UUID `json:"department_id"`
+	SectionID    pgtype.UUID `json:"section_id"`
 	Year         pgtype.Int4 `json:"year"`
 }
 
@@ -72,6 +73,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.SectionID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -80,16 +82,16 @@ const deleteUser = `-- name: DeleteUser :exec
 DELETE FROM users WHERE id = $1
 `
 
-func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
+func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteUser, id)
 	return err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at FROM users WHERE id = $1 LIMIT 1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users WHERE id = $1 LIMIT 1
 `
 
-func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
+func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 	row := q.db.QueryRow(ctx, getUser, id)
 	var i User
 	err := row.Scan(
@@ -102,12 +104,13 @@ func (q *Queries) GetUser(ctx context.Context, id int64) (User, error) {
 		&i.SectionID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at FROM users WHERE email = $1 LIMIT 1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users WHERE email = $1 LIMIT 1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -123,13 +126,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.SectionID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at FROM users
-ORDER BY created_at DESC
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
+ORDER BY full_name
 LIMIT $1 OFFSET $2
 `
 
@@ -157,6 +161,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.SectionID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -169,20 +174,13 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 }
 
 const listUsersByDepartment = `-- name: ListUsersByDepartment :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
 WHERE department_id = $1
 ORDER BY full_name
-LIMIT $2 OFFSET $3
 `
 
-type ListUsersByDepartmentParams struct {
-	DepartmentID pgtype.Int8 `json:"department_id"`
-	Limit        int32       `json:"limit"`
-	Offset       int32       `json:"offset"`
-}
-
-func (q *Queries) ListUsersByDepartment(ctx context.Context, arg ListUsersByDepartmentParams) ([]User, error) {
-	rows, err := q.db.Query(ctx, listUsersByDepartment, arg.DepartmentID, arg.Limit, arg.Offset)
+func (q *Queries) ListUsersByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]User, error) {
+	rows, err := q.db.Query(ctx, listUsersByDepartment, departmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +198,7 @@ func (q *Queries) ListUsersByDepartment(ctx context.Context, arg ListUsersByDepa
 			&i.SectionID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -212,20 +211,13 @@ func (q *Queries) ListUsersByDepartment(ctx context.Context, arg ListUsersByDepa
 }
 
 const listUsersByRole = `-- name: ListUsersByRole :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
 WHERE role = $1
 ORDER BY full_name
-LIMIT $2 OFFSET $3
 `
 
-type ListUsersByRoleParams struct {
-	Role   string `json:"role"`
-	Limit  int32  `json:"limit"`
-	Offset int32  `json:"offset"`
-}
-
-func (q *Queries) ListUsersByRole(ctx context.Context, arg ListUsersByRoleParams) ([]User, error) {
-	rows, err := q.db.Query(ctx, listUsersByRole, arg.Role, arg.Limit, arg.Offset)
+func (q *Queries) ListUsersByRole(ctx context.Context, role string) ([]User, error) {
+	rows, err := q.db.Query(ctx, listUsersByRole, role)
 	if err != nil {
 		return nil, err
 	}
@@ -243,6 +235,7 @@ func (q *Queries) ListUsersByRole(ctx context.Context, arg ListUsersByRoleParams
 			&i.SectionID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -255,14 +248,14 @@ func (q *Queries) ListUsersByRole(ctx context.Context, arg ListUsersByRoleParams
 }
 
 const listUsersBySection = `-- name: ListUsersBySection :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
 WHERE section_id = $1
 ORDER BY full_name
 LIMIT $2 OFFSET $3
 `
 
 type ListUsersBySectionParams struct {
-	SectionID pgtype.Int8 `json:"section_id"`
+	SectionID pgtype.UUID `json:"section_id"`
 	Limit     int32       `json:"limit"`
 	Offset    int32       `json:"offset"`
 }
@@ -286,6 +279,7 @@ func (q *Queries) ListUsersBySection(ctx context.Context, arg ListUsersBySection
 			&i.SectionID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -299,18 +293,18 @@ func (q *Queries) ListUsersBySection(ctx context.Context, arg ListUsersBySection
 
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
-SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7
+SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7, updated_at = NOW()
 WHERE id = $1
-RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at
+RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at
 `
 
 type UpdateUserParams struct {
-	ID           int64       `json:"id"`
+	ID           uuid.UUID   `json:"id"`
 	Email        string      `json:"email"`
 	FullName     string      `json:"full_name"`
 	Role         string      `json:"role"`
-	DepartmentID pgtype.Int8 `json:"department_id"`
-	SectionID    pgtype.Int8 `json:"section_id"`
+	DepartmentID pgtype.UUID `json:"department_id"`
+	SectionID    pgtype.UUID `json:"section_id"`
 	Year         pgtype.Int4 `json:"year"`
 }
 
@@ -335,19 +329,20 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.SectionID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :exec
 UPDATE users
-SET password_hash = $2
+SET password_hash = $2, updated_at = NOW()
 WHERE id = $1
 `
 
 type UpdateUserPasswordParams struct {
-	ID           int64  `json:"id"`
-	PasswordHash string `json:"password_hash"`
+	ID           uuid.UUID `json:"id"`
+	PasswordHash string    `json:"password_hash"`
 }
 
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {

@@ -8,7 +8,7 @@ package db
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const countDayOrders = `-- name: CountDayOrders :one
@@ -23,24 +23,13 @@ func (q *Queries) CountDayOrders(ctx context.Context) (int64, error) {
 }
 
 const createDayOrder = `-- name: CreateDayOrder :one
-INSERT INTO day_orders (order_number, name) VALUES ($1, $2) RETURNING id, order_number, name, created_at, updated_at
+INSERT INTO day_orders (name) VALUES ($1) RETURNING id, name, created_at
 `
 
-type CreateDayOrderParams struct {
-	OrderNumber int32       `json:"order_number"`
-	Name        pgtype.Text `json:"name"`
-}
-
-func (q *Queries) CreateDayOrder(ctx context.Context, arg CreateDayOrderParams) (DayOrder, error) {
-	row := q.db.QueryRow(ctx, createDayOrder, arg.OrderNumber, arg.Name)
+func (q *Queries) CreateDayOrder(ctx context.Context, name string) (DayOrder, error) {
+	row := q.db.QueryRow(ctx, createDayOrder, name)
 	var i DayOrder
-	err := row.Scan(
-		&i.ID,
-		&i.OrderNumber,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
 }
 
@@ -48,52 +37,46 @@ const deleteDayOrder = `-- name: DeleteDayOrder :exec
 DELETE FROM day_orders WHERE id = $1
 `
 
-func (q *Queries) DeleteDayOrder(ctx context.Context, id int32) error {
+func (q *Queries) DeleteDayOrder(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteDayOrder, id)
 	return err
 }
 
 const getDayOrder = `-- name: GetDayOrder :one
-SELECT id, order_number, name, created_at, updated_at FROM day_orders WHERE id = $1 LIMIT 1
+SELECT id, name, created_at FROM day_orders WHERE id = $1 LIMIT 1
 `
 
-func (q *Queries) GetDayOrder(ctx context.Context, id int32) (DayOrder, error) {
+func (q *Queries) GetDayOrder(ctx context.Context, id uuid.UUID) (DayOrder, error) {
 	row := q.db.QueryRow(ctx, getDayOrder, id)
 	var i DayOrder
-	err := row.Scan(
-		&i.ID,
-		&i.OrderNumber,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
 }
 
-const getDayOrderByOrderNumber = `-- name: GetDayOrderByOrderNumber :one
-SELECT id, order_number, name, created_at, updated_at FROM day_orders WHERE order_number = $1 LIMIT 1
+const getDayOrderByName = `-- name: GetDayOrderByName :one
+SELECT id, name, created_at FROM day_orders WHERE name = $1 LIMIT 1
 `
 
-func (q *Queries) GetDayOrderByOrderNumber(ctx context.Context, orderNumber int32) (DayOrder, error) {
-	row := q.db.QueryRow(ctx, getDayOrderByOrderNumber, orderNumber)
+func (q *Queries) GetDayOrderByName(ctx context.Context, name string) (DayOrder, error) {
+	row := q.db.QueryRow(ctx, getDayOrderByName, name)
 	var i DayOrder
-	err := row.Scan(
-		&i.ID,
-		&i.OrderNumber,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
 }
 
 const listDayOrders = `-- name: ListDayOrders :many
-SELECT id, order_number, name, created_at, updated_at FROM day_orders
-ORDER BY order_number
+SELECT id, name, created_at FROM day_orders
+ORDER BY name
+LIMIT $1 OFFSET $2
 `
 
-func (q *Queries) ListDayOrders(ctx context.Context) ([]DayOrder, error) {
-	rows, err := q.db.Query(ctx, listDayOrders)
+type ListDayOrdersParams struct {
+	Limit  int32 `json:"limit"`
+	Offset int32 `json:"offset"`
+}
+
+func (q *Queries) ListDayOrders(ctx context.Context, arg ListDayOrdersParams) ([]DayOrder, error) {
+	rows, err := q.db.Query(ctx, listDayOrders, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -101,13 +84,7 @@ func (q *Queries) ListDayOrders(ctx context.Context) ([]DayOrder, error) {
 	items := []DayOrder{}
 	for rows.Next() {
 		var i DayOrder
-		if err := rows.Scan(
-			&i.ID,
-			&i.OrderNumber,
-			&i.Name,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -120,26 +97,19 @@ func (q *Queries) ListDayOrders(ctx context.Context) ([]DayOrder, error) {
 
 const updateDayOrder = `-- name: UpdateDayOrder :one
 UPDATE day_orders
-SET order_number = $2, name = $3, updated_at = now()
+SET name = $2
 WHERE id = $1
-RETURNING id, order_number, name, created_at, updated_at
+RETURNING id, name, created_at
 `
 
 type UpdateDayOrderParams struct {
-	ID          int32       `json:"id"`
-	OrderNumber int32       `json:"order_number"`
-	Name        pgtype.Text `json:"name"`
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 func (q *Queries) UpdateDayOrder(ctx context.Context, arg UpdateDayOrderParams) (DayOrder, error) {
-	row := q.db.QueryRow(ctx, updateDayOrder, arg.ID, arg.OrderNumber, arg.Name)
+	row := q.db.QueryRow(ctx, updateDayOrder, arg.ID, arg.Name)
 	var i DayOrder
-	err := row.Scan(
-		&i.ID,
-		&i.OrderNumber,
-		&i.Name,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
 }

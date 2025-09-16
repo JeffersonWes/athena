@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -24,12 +25,12 @@ func (q *Queries) CountLeaveRequests(ctx context.Context) (int64, error) {
 
 const createLeaveRequest = `-- name: CreateLeaveRequest :one
 INSERT INTO leave_requests (student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date) 
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at
 `
 
 type CreateLeaveRequestParams struct {
-	StudentID     int64       `json:"student_id"`
-	TutorID       int64       `json:"tutor_id"`
+	StudentID     uuid.UUID   `json:"student_id"`
+	TutorID       uuid.UUID   `json:"tutor_id"`
 	ParentContact string      `json:"parent_contact"`
 	Reason        pgtype.Text `json:"reason"`
 	DocumentUrl   pgtype.Text `json:"document_url"`
@@ -58,9 +59,10 @@ func (q *Queries) CreateLeaveRequest(ctx context.Context, arg CreateLeaveRequest
 		&i.Reason,
 		&i.DocumentUrl,
 		&i.Status,
-		&i.CreatedAt,
 		&i.StartDate,
 		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -69,16 +71,16 @@ const deleteLeaveRequest = `-- name: DeleteLeaveRequest :exec
 DELETE FROM leave_requests WHERE id = $1
 `
 
-func (q *Queries) DeleteLeaveRequest(ctx context.Context, id int64) error {
+func (q *Queries) DeleteLeaveRequest(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteLeaveRequest, id)
 	return err
 }
 
 const getLeaveRequest = `-- name: GetLeaveRequest :one
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date FROM leave_requests WHERE id = $1 LIMIT 1
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests WHERE id = $1 LIMIT 1
 `
 
-func (q *Queries) GetLeaveRequest(ctx context.Context, id int64) (LeaveRequest, error) {
+func (q *Queries) GetLeaveRequest(ctx context.Context, id uuid.UUID) (LeaveRequest, error) {
 	row := q.db.QueryRow(ctx, getLeaveRequest, id)
 	var i LeaveRequest
 	err := row.Scan(
@@ -89,15 +91,16 @@ func (q *Queries) GetLeaveRequest(ctx context.Context, id int64) (LeaveRequest, 
 		&i.Reason,
 		&i.DocumentUrl,
 		&i.Status,
-		&i.CreatedAt,
 		&i.StartDate,
 		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listLeaveRequests = `-- name: ListLeaveRequests :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date FROM leave_requests
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -124,9 +127,10 @@ func (q *Queries) ListLeaveRequests(ctx context.Context, arg ListLeaveRequestsPa
 			&i.Reason,
 			&i.DocumentUrl,
 			&i.Status,
-			&i.CreatedAt,
 			&i.StartDate,
 			&i.EndDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -139,7 +143,7 @@ func (q *Queries) ListLeaveRequests(ctx context.Context, arg ListLeaveRequestsPa
 }
 
 const listLeaveRequestsByStatus = `-- name: ListLeaveRequestsByStatus :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date FROM leave_requests
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
 WHERE status = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
@@ -168,9 +172,10 @@ func (q *Queries) ListLeaveRequestsByStatus(ctx context.Context, arg ListLeaveRe
 			&i.Reason,
 			&i.DocumentUrl,
 			&i.Status,
-			&i.CreatedAt,
 			&i.StartDate,
 			&i.EndDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -183,16 +188,16 @@ func (q *Queries) ListLeaveRequestsByStatus(ctx context.Context, arg ListLeaveRe
 }
 
 const listLeaveRequestsByStudent = `-- name: ListLeaveRequestsByStudent :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date FROM leave_requests
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
 WHERE student_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type ListLeaveRequestsByStudentParams struct {
-	StudentID int64 `json:"student_id"`
-	Limit     int32 `json:"limit"`
-	Offset    int32 `json:"offset"`
+	StudentID uuid.UUID `json:"student_id"`
+	Limit     int32     `json:"limit"`
+	Offset    int32     `json:"offset"`
 }
 
 func (q *Queries) ListLeaveRequestsByStudent(ctx context.Context, arg ListLeaveRequestsByStudentParams) ([]LeaveRequest, error) {
@@ -212,9 +217,10 @@ func (q *Queries) ListLeaveRequestsByStudent(ctx context.Context, arg ListLeaveR
 			&i.Reason,
 			&i.DocumentUrl,
 			&i.Status,
-			&i.CreatedAt,
 			&i.StartDate,
 			&i.EndDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -227,16 +233,16 @@ func (q *Queries) ListLeaveRequestsByStudent(ctx context.Context, arg ListLeaveR
 }
 
 const listLeaveRequestsByTutor = `-- name: ListLeaveRequestsByTutor :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date FROM leave_requests
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
 WHERE tutor_id = $1 AND status = 'pending'
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type ListLeaveRequestsByTutorParams struct {
-	TutorID int64 `json:"tutor_id"`
-	Limit   int32 `json:"limit"`
-	Offset  int32 `json:"offset"`
+	TutorID uuid.UUID `json:"tutor_id"`
+	Limit   int32     `json:"limit"`
+	Offset  int32     `json:"offset"`
 }
 
 func (q *Queries) ListLeaveRequestsByTutor(ctx context.Context, arg ListLeaveRequestsByTutorParams) ([]LeaveRequest, error) {
@@ -256,9 +262,10 @@ func (q *Queries) ListLeaveRequestsByTutor(ctx context.Context, arg ListLeaveReq
 			&i.Reason,
 			&i.DocumentUrl,
 			&i.Status,
-			&i.CreatedAt,
 			&i.StartDate,
 			&i.EndDate,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -272,14 +279,14 @@ func (q *Queries) ListLeaveRequestsByTutor(ctx context.Context, arg ListLeaveReq
 
 const updateLeaveRequest = `-- name: UpdateLeaveRequest :one
 UPDATE leave_requests
-SET tutor_id = $2, parent_contact = $3, reason = $4, document_url = $5, status = $6, start_date = $7, end_date = $8
+SET tutor_id = $2, parent_contact = $3, reason = $4, document_url = $5, status = $6, start_date = $7, end_date = $8, updated_at = NOW()
 WHERE id = $1
-RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date
+RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at
 `
 
 type UpdateLeaveRequestParams struct {
-	ID            int64       `json:"id"`
-	TutorID       int64       `json:"tutor_id"`
+	ID            uuid.UUID   `json:"id"`
+	TutorID       uuid.UUID   `json:"tutor_id"`
 	ParentContact string      `json:"parent_contact"`
 	Reason        pgtype.Text `json:"reason"`
 	DocumentUrl   pgtype.Text `json:"document_url"`
@@ -308,9 +315,10 @@ func (q *Queries) UpdateLeaveRequest(ctx context.Context, arg UpdateLeaveRequest
 		&i.Reason,
 		&i.DocumentUrl,
 		&i.Status,
-		&i.CreatedAt,
 		&i.StartDate,
 		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -319,11 +327,11 @@ const updateLeaveRequestStatus = `-- name: UpdateLeaveRequestStatus :one
 UPDATE leave_requests
 SET status = $2
 WHERE id = $1
-RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, created_at, start_date, end_date
+RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at
 `
 
 type UpdateLeaveRequestStatusParams struct {
-	ID     int64       `json:"id"`
+	ID     uuid.UUID   `json:"id"`
 	Status pgtype.Text `json:"status"`
 }
 
@@ -338,9 +346,10 @@ func (q *Queries) UpdateLeaveRequestStatus(ctx context.Context, arg UpdateLeaveR
 		&i.Reason,
 		&i.DocumentUrl,
 		&i.Status,
-		&i.CreatedAt,
 		&i.StartDate,
 		&i.EndDate,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

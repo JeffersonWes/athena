@@ -2,11 +2,13 @@ package handlers
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	db "github.com/pratikab/athena/backend/db/sqlc"
@@ -24,7 +26,7 @@ func NewLeaveRequestHandler(service *service.LeaveRequestService) *LeaveRequestH
 
 func (h *LeaveRequestHandler) CreateLeaveRequest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		TutorID       int64  `json:"tutor_id"`
+		TutorID       string `json:"tutor_id"`
 		ParentContact string `json:"parent_contact"`
 		Reason        string `json:"reason"`
 		DocumentURL   string `json:"document_url"`
@@ -37,7 +39,7 @@ func (h *LeaveRequestHandler) CreateLeaveRequest(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if req.TutorID == 0 || req.ParentContact == "" || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
+	if req.TutorID == "" || req.ParentContact == "" || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
 		return
 	}
@@ -67,14 +69,21 @@ func (h *LeaveRequestHandler) CreateLeaveRequest(w http.ResponseWriter, r *http.
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated: "+err.Error())
 		return
 	}
-	if userID == 0 {
+	if userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User ID is zero")
+		return
+	}
+
+	tutorID, err := uuid.Parse(req.TutorID)
+	if err != nil {
+		log.Printf("Create leave request failed - Invalid tutor UUID: %s", req.TutorID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid tutor ID: must be a valid UUID")
 		return
 	}
 
 	params := db.CreateLeaveRequestParams{
 		StudentID:     userID,
-		TutorID:       req.TutorID,
+		TutorID:       tutorID,
 		ParentContact: req.ParentContact,
 		Reason:        pgtype.Text{String: req.Reason, Valid: true},
 		DocumentUrl:   pgtype.Text{String: req.DocumentURL, Valid: req.DocumentURL != ""},
@@ -97,9 +106,9 @@ func (h *LeaveRequestHandler) CreateLeaveRequest(w http.ResponseWriter, r *http.
 // UpdateLeaveRequestStatus updates the status of a leave request
 func (h *LeaveRequestHandler) UpdateLeaveRequestStatus(w http.ResponseWriter, r *http.Request) {
 	requestIDStr := chi.URLParam(r, "id")
-	requestID, err := strconv.ParseInt(requestIDStr, 10, 64)
+	requestID, err := uuid.Parse(requestIDStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
@@ -119,7 +128,7 @@ func (h *LeaveRequestHandler) UpdateLeaveRequestStatus(w http.ResponseWriter, r 
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -145,14 +154,14 @@ func (h *LeaveRequestHandler) UpdateLeaveRequestStatus(w http.ResponseWriter, r 
 // UpdateLeaveRequest updates a leave request
 func (h *LeaveRequestHandler) UpdateLeaveRequest(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	var req struct {
-		TutorID       int64  `json:"tutor_id"`
+		TutorID       string `json:"tutor_id"`
 		ParentContact string `json:"parent_contact"`
 		Reason        string `json:"reason"`
 		DocumentURL   string `json:"document_url"`
@@ -166,7 +175,7 @@ func (h *LeaveRequestHandler) UpdateLeaveRequest(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if req.TutorID == 0 || req.ParentContact == "" || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
+	if req.TutorID == "" || req.ParentContact == "" || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
 		return
 	}
@@ -192,7 +201,7 @@ func (h *LeaveRequestHandler) UpdateLeaveRequest(w http.ResponseWriter, r *http.
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -204,9 +213,16 @@ func (h *LeaveRequestHandler) UpdateLeaveRequest(w http.ResponseWriter, r *http.
 		return
 	}
 
+	tutorID, err := uuid.Parse(req.TutorID)
+	if err != nil {
+		log.Printf("Update leave request failed - Invalid tutor UUID: %s", req.TutorID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid tutor ID: must be a valid UUID")
+		return
+	}
+
 	params := db.UpdateLeaveRequestParams{
 		ID:            id,
-		TutorID:       req.TutorID,
+		TutorID:       tutorID,
 		ParentContact: req.ParentContact,
 		Reason:        pgtype.Text{String: req.Reason, Valid: true},
 		DocumentUrl:   pgtype.Text{String: req.DocumentURL, Valid: req.DocumentURL != ""},
@@ -248,7 +264,7 @@ func (h *LeaveRequestHandler) ListLeaveRequests(w http.ResponseWriter, r *http.R
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
@@ -283,15 +299,15 @@ func (h *LeaveRequestHandler) ListLeaveRequests(w http.ResponseWriter, r *http.R
 // DeleteLeaveRequest deletes a leave request
 func (h *LeaveRequestHandler) DeleteLeaveRequest(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		http.Error(w, "Invalid request ID: must be a valid UUID", http.StatusBadRequest)
 		return
 	}
 
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}

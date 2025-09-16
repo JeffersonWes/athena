@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -20,9 +21,9 @@ type SubstitutionService struct {
 
 type SubstitutionEvent struct {
 	Type              string    `json:"type"`
-	SubstitutionID    int64     `json:"substitution_id"`
-	SectionID         int64     `json:"section_id"`
-	DayOrderID        int32     `json:"day_order_id"`
+	SubstitutionID    uuid.UUID `json:"substitution_id"`
+	SectionID         uuid.UUID `json:"section_id"`
+	DayOrderID        uuid.UUID `json:"day_order_id"`
 	PeriodNumber      int32     `json:"period_number"`
 	SubjectName       string    `json:"subject_name"`
 	AbsentTeacher     string    `json:"absent_teacher"`
@@ -187,7 +188,7 @@ func (s *SubstitutionService) publishEvent(event SubstitutionEvent) error {
 }
 
 // GetActiveSubstitutionsBySectionAndDay gets active substitutions for a section and day
-func (s *SubstitutionService) GetActiveSubstitutionsBySectionAndDay(ctx context.Context, sectionID int64, dayOrderID int32) ([]db.GetActiveSubstitutionsBySectionAndDayRow, error) {
+func (s *SubstitutionService) GetActiveSubstitutionsBySectionAndDay(ctx context.Context, sectionID uuid.UUID, dayOrderID uuid.UUID) ([]db.GetActiveSubstitutionsBySectionAndDayRow, error) {
 	params := db.GetActiveSubstitutionsBySectionAndDayParams{
 		SectionID:  sectionID,
 		DayOrderID: dayOrderID,
@@ -217,7 +218,7 @@ func (s *SubstitutionService) GetMyActiveSubstitutions(ctx context.Context, clai
 }
 
 // DeleteSubstitution deletes a substitution with authorization checks
-func (s *SubstitutionService) DeleteSubstitution(ctx context.Context, substitutionID int64, userID int64, userRole string) error {
+func (s *SubstitutionService) DeleteSubstitution(ctx context.Context, substitutionID uuid.UUID, userID uuid.UUID, userRole string) error {
 	// Get the substitution to check authorization
 	substitution, err := s.repo.GetQueries().GetSubstitution(ctx, substitutionID)
 	if err != nil {
@@ -247,7 +248,7 @@ func (s *SubstitutionService) DeleteSubstitution(ctx context.Context, substituti
 }
 
 // UpdateSubstitution updates a substitution with authorization checks
-func (s *SubstitutionService) UpdateSubstitution(ctx context.Context, params db.UpdateSubstitutionParams, userID int64, userRole string) (db.Substitution, error) {
+func (s *SubstitutionService) UpdateSubstitution(ctx context.Context, params db.UpdateSubstitutionParams, userID uuid.UUID, userRole string) (db.Substitution, error) {
 	// Get the substitution to check authorization
 	substitution, err := s.repo.GetQueries().GetSubstitution(ctx, params.ID)
 	if err != nil {

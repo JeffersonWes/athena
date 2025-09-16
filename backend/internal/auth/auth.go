@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -22,12 +22,12 @@ const (
 )
 
 // GetUserIDFromContext extracts user ID from context (Paseto claims)
-func GetUserIDFromContext(ctx context.Context) (int64, error) {
+func GetUserIDFromContext(ctx context.Context) (uuid.UUID, error) {
 	// Get from Paseto claims stored in context under "user" key
 	if claims, ok := ctx.Value("user").(*PasetoClaims); ok {
 		return claims.UserID, nil
 	}
-	return 0, errors.New("user ID not found in context")
+	return uuid.Nil, errors.New("user ID not found in context")
 }
 
 // GetUserEmailFromContext extracts user email from context (Paseto claims)
@@ -48,22 +48,22 @@ func GetUserRoleFromContext(ctx context.Context) (string, error) {
 	return "", errors.New("user role not found in context")
 }
 
-// GetUserDepartmentFromContext extracts user department from context (Paseto claims)
-func GetUserDepartmentFromContext(ctx context.Context) (*int64, error) {
+// GetUserDepartmentIDFromContext extracts user department ID from context (Paseto claims)
+func GetUserDepartmentIDFromContext(ctx context.Context) (*uuid.UUID, error) {
 	// Get from Paseto claims stored in context under "user" key
 	if claims, ok := ctx.Value("user").(*PasetoClaims); ok {
 		return claims.DepartmentID, nil
 	}
-	return nil, errors.New("user department not found in context")
+	return nil, errors.New("user department ID not found in context")
 }
 
-// GetUserSectionFromContext extracts user section from context (Paseto claims)
-func GetUserSectionFromContext(ctx context.Context) (*int64, error) {
+// GetUserSectionIDFromContext extracts user section ID from context (Paseto claims)
+func GetUserSectionIDFromContext(ctx context.Context) (*uuid.UUID, error) {
 	// Get from Paseto claims stored in context under "user" key
 	if claims, ok := ctx.Value("user").(*PasetoClaims); ok {
 		return claims.SectionID, nil
 	}
-	return nil, errors.New("user section not found in context")
+	return nil, errors.New("user section ID not found in context")
 }
 
 // ErrorResponse represents an API error response
@@ -92,16 +92,11 @@ func CheckPassword(hashedPassword, password string) error {
 	return bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
 }
 
-// ParseIDFromURL extracts an ID from URL path parameter string
-func ParseIDFromURL(idStr string) (int64, error) {
-	if idStr == "" {
-		return 0, errors.New("ID parameter not found")
-	}
-	
-	id, err := strconv.ParseInt(idStr, 10, 64)
+// ParseIDFromURL parses a UUID from URL parameter
+func ParseIDFromURL(idStr string) (uuid.UUID, error) {
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		return 0, errors.New("invalid ID format")
+		return uuid.Nil, errors.New("invalid UUID format")
 	}
-	
 	return id, nil
 }

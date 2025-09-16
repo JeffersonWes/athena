@@ -6,10 +6,13 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
-	CheckDailyOnDutyLimit(ctx context.Context, studentID int64) (int64, error)
+	CheckDailyOnDutyLimit(ctx context.Context, studentID uuid.UUID) (int64, error)
 	CountDayOrders(ctx context.Context) (int64, error)
 	CountDepartments(ctx context.Context) (int64, error)
 	CountFacultySubjects(ctx context.Context) (int64, error)
@@ -21,7 +24,7 @@ type Querier interface {
 	CountSubstitutions(ctx context.Context) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CountUsersByRole(ctx context.Context, role string) (int64, error)
-	CreateDayOrder(ctx context.Context, arg CreateDayOrderParams) (DayOrder, error)
+	CreateDayOrder(ctx context.Context, name string) (DayOrder, error)
 	CreateDepartment(ctx context.Context, name string) (Department, error)
 	CreateFacultySubject(ctx context.Context, arg CreateFacultySubjectParams) (FacultySubject, error)
 	CreateLeaveRequest(ctx context.Context, arg CreateLeaveRequestParams) (LeaveRequest, error)
@@ -31,39 +34,38 @@ type Querier interface {
 	CreateSubject(ctx context.Context, arg CreateSubjectParams) (Subject, error)
 	CreateSubstitution(ctx context.Context, arg CreateSubstitutionParams) (Substitution, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
-	DeleteDayOrder(ctx context.Context, id int32) error
-	DeleteDepartment(ctx context.Context, id int64) error
-	DeleteFacultySubject(ctx context.Context, id int64) error
-	DeleteLeaveRequest(ctx context.Context, id int64) error
-	DeleteOnDutyRequest(ctx context.Context, id int64) error
-	DeletePeriod(ctx context.Context, id int64) error
-	DeleteSection(ctx context.Context, id int64) error
-	DeleteSubject(ctx context.Context, id int64) error
-	DeleteSubstitution(ctx context.Context, id int64) error
-	DeleteUser(ctx context.Context, id int64) error
+	DeleteDayOrder(ctx context.Context, id uuid.UUID) error
+	DeleteDepartment(ctx context.Context, dollar_1 uuid.UUID) error
+	DeleteFacultySubject(ctx context.Context, dollar_1 uuid.UUID) error
+	DeleteLeaveRequest(ctx context.Context, id uuid.UUID) error
+	DeleteOnDutyRequest(ctx context.Context, id uuid.UUID) error
+	DeletePeriod(ctx context.Context, id uuid.UUID) error
+	DeleteSection(ctx context.Context, dollar_1 uuid.UUID) error
+	DeleteSubject(ctx context.Context, dollar_1 uuid.UUID) error
+	DeleteSubstitution(ctx context.Context, id uuid.UUID) error
+	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetActiveSubstitutionsBySectionAndDay(ctx context.Context, arg GetActiveSubstitutionsBySectionAndDayParams) ([]GetActiveSubstitutionsBySectionAndDayRow, error)
 	GetActiveSubstitutionsToday(ctx context.Context) ([]GetActiveSubstitutionsTodayRow, error)
-	GetDayOrder(ctx context.Context, id int32) (DayOrder, error)
-	GetDayOrderByOrderNumber(ctx context.Context, orderNumber int32) (DayOrder, error)
-	GetDepartment(ctx context.Context, id int64) (Department, error)
+	GetDayOrder(ctx context.Context, id uuid.UUID) (DayOrder, error)
+	GetDayOrderByName(ctx context.Context, name string) (DayOrder, error)
+	GetDepartment(ctx context.Context, dollar_1 uuid.UUID) (Department, error)
 	GetDepartmentByName(ctx context.Context, name string) (Department, error)
-	GetFacultySubject(ctx context.Context, id int64) (FacultySubject, error)
-	GetFacultySubjectBySemester(ctx context.Context, arg GetFacultySubjectBySemesterParams) ([]FacultySubject, error)
-	GetLeaveRequest(ctx context.Context, id int64) (LeaveRequest, error)
-	GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID int64) ([]GetMyActiveSubstitutionsAsStudentRow, error)
-	GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID int64) ([]GetMyActiveSubstitutionsAsTeacherRow, error)
-	GetOnDutyRequest(ctx context.Context, id int64) (OnDutyRequest, error)
-	GetPeriod(ctx context.Context, id int64) (Period, error)
-	GetPeriodForUpdate(ctx context.Context, id int64) (Period, error)
+	GetFacultySubject(ctx context.Context, dollar_1 uuid.UUID) (FacultySubject, error)
+	GetLeaveRequest(ctx context.Context, id uuid.UUID) (LeaveRequest, error)
+	GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID uuid.UUID) ([]GetMyActiveSubstitutionsAsStudentRow, error)
+	GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID uuid.UUID) ([]GetMyActiveSubstitutionsAsTeacherRow, error)
+	GetOnDutyRequest(ctx context.Context, id uuid.UUID) (OnDutyRequest, error)
+	GetPeriod(ctx context.Context, id uuid.UUID) (Period, error)
+	GetPeriodForUpdate(ctx context.Context, id uuid.UUID) (Period, error)
 	GetScheduleByDayOrder(ctx context.Context, arg GetScheduleByDayOrderParams) ([]GetScheduleByDayOrderRow, error)
-	GetSection(ctx context.Context, id int64) (Section, error)
-	GetSubject(ctx context.Context, id int64) (Subject, error)
+	GetSection(ctx context.Context, dollar_1 uuid.UUID) (Section, error)
+	GetSubject(ctx context.Context, dollar_1 uuid.UUID) (Subject, error)
 	GetSubjectByCode(ctx context.Context, code string) (Subject, error)
-	GetSubstitution(ctx context.Context, id int64) (Substitution, error)
-	GetSubstitutionForUpdate(ctx context.Context, id int64) (Substitution, error)
-	GetUser(ctx context.Context, id int64) (User, error)
+	GetSubstitution(ctx context.Context, id uuid.UUID) (Substitution, error)
+	GetSubstitutionForUpdate(ctx context.Context, id uuid.UUID) (Substitution, error)
+	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
-	ListDayOrders(ctx context.Context) ([]DayOrder, error)
+	ListDayOrders(ctx context.Context, arg ListDayOrdersParams) ([]DayOrder, error)
 	ListDepartments(ctx context.Context, arg ListDepartmentsParams) ([]Department, error)
 	ListFacultySubjects(ctx context.Context, arg ListFacultySubjectsParams) ([]FacultySubject, error)
 	ListFacultySubjectsBySubject(ctx context.Context, arg ListFacultySubjectsBySubjectParams) ([]FacultySubject, error)
@@ -79,7 +81,6 @@ type Querier interface {
 	ListOnDutyRequestsByTutor(ctx context.Context, arg ListOnDutyRequestsByTutorParams) ([]OnDutyRequest, error)
 	ListPeriods(ctx context.Context, arg ListPeriodsParams) ([]Period, error)
 	ListPeriodsBySection(ctx context.Context, arg ListPeriodsBySectionParams) ([]Period, error)
-	ListPeriodsByTeacher(ctx context.Context, arg ListPeriodsByTeacherParams) ([]Period, error)
 	ListSections(ctx context.Context, arg ListSectionsParams) ([]Section, error)
 	ListSectionsByDepartment(ctx context.Context, arg ListSectionsByDepartmentParams) ([]Section, error)
 	ListSectionsByYear(ctx context.Context, arg ListSectionsByYearParams) ([]Section, error)
@@ -90,8 +91,8 @@ type Querier interface {
 	ListSubstitutionsByDate(ctx context.Context, arg ListSubstitutionsByDateParams) ([]Substitution, error)
 	ListSubstitutionsByTeacher(ctx context.Context, arg ListSubstitutionsByTeacherParams) ([]Substitution, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
-	ListUsersByDepartment(ctx context.Context, arg ListUsersByDepartmentParams) ([]User, error)
-	ListUsersByRole(ctx context.Context, arg ListUsersByRoleParams) ([]User, error)
+	ListUsersByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]User, error)
+	ListUsersByRole(ctx context.Context, role string) ([]User, error)
 	ListUsersBySection(ctx context.Context, arg ListUsersBySectionParams) ([]User, error)
 	UpdateDayOrder(ctx context.Context, arg UpdateDayOrderParams) (DayOrder, error)
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error)

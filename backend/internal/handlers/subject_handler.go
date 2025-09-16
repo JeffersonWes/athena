@@ -9,10 +9,11 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
 	"github.com/pratikab/athena/backend/internal/repository"
+	db "github.com/pratikab/athena/backend/db/sqlc"
 )
 
 type SubjectHandler struct {
@@ -24,17 +25,21 @@ func NewSubjectHandler(repo *repository.Repository) *SubjectHandler {
 }
 
 type CreateSubjectRequest struct {
-	Code         string `json:"code"`
-	Name         string `json:"name"`
-	DepartmentID int64  `json:"department_id"`
-	Year         int32  `json:"year"`
+	Name         string `json:"name" validate:"required,min=1,max=100"`
+	Code         string `json:"code" validate:"required,min=1,max=20"`
+	DepartmentID string `json:"department_id" validate:"required"`
+	Year         int    `json:"year" validate:"required,min=1,max=4"`
+	Semester     int    `json:"semester" validate:"required,min=1,max=2"`
+	Credits      int    `json:"credits" validate:"required,min=1,max=10"`
 }
 
 type UpdateSubjectRequest struct {
 	Code         string `json:"code"`
 	Name         string `json:"name"`
-	DepartmentID int64  `json:"department_id"`
-	Year         int32  `json:"year"`
+	DepartmentID string `json:"department_id"`
+	Year         int    `json:"year"`
+	Semester     int    `json:"semester"`
+	Credits      int    `json:"credits"`
 }
 
 // CreateSubject creates a new subject
@@ -71,9 +76,16 @@ func (h *SubjectHandler) CreateSubject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.DepartmentID <= 0 {
-		log.Printf("Subject creation failed - Invalid department ID: %d", req.DepartmentID)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID is required and must be positive")
+	if req.DepartmentID == "" {
+		log.Printf("Subject creation failed - Empty department ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID is required")
+		return
+	}
+
+	departmentID, err := uuid.Parse(req.DepartmentID)
+	if err != nil {
+		log.Printf("Subject creation failed - Invalid department ID format: %s", req.DepartmentID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
@@ -84,10 +96,12 @@ func (h *SubjectHandler) CreateSubject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	params := db.CreateSubjectParams{
-		Code:         strings.TrimSpace(req.Code),
-		Name:         strings.TrimSpace(req.Name),
-		DepartmentID: req.DepartmentID,
-		Year:         req.Year,
+		Name:     strings.TrimSpace(req.Name),
+		Code:     strings.TrimSpace(req.Code),
+		Column3:  departmentID,
+		Year:     int32(req.Year),
+		Semester: int32(req.Semester),
+		Credits:  int32(req.Credits),
 	}
 
 	subject, err := h.repo.GetQueries().CreateSubject(r.Context(), params)
@@ -229,10 +243,10 @@ func (h *SubjectHandler) ListSubjects(w http.ResponseWriter, r *http.Request) {
 // ListSubjectsByDepartment retrieves subjects by department with pagination
 func (h *SubjectHandler) ListSubjectsByDepartment(w http.ResponseWriter, r *http.Request) {
 	departmentIDStr := chi.URLParam(r, "department_id")
-	departmentID, err := strconv.ParseInt(departmentIDStr, 10, 64)
-	if err != nil || departmentID <= 0 {
-		log.Printf("List subjects by department failed - Invalid department ID: %s", departmentIDStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a positive integer")
+	departmentID, err := uuid.Parse(departmentIDStr)
+	if err != nil {
+		log.Printf("List subjects by department failed - Invalid department ID format: %s", departmentIDStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
@@ -258,9 +272,9 @@ func (h *SubjectHandler) ListSubjectsByDepartment(w http.ResponseWriter, r *http
 	}
 
 	params := db.ListSubjectsByDepartmentParams{
-		DepartmentID: departmentID,
-		Limit:        int32(limit),
-		Offset:       int32(offset),
+		Column1: departmentID,
+		Limit:   int32(limit),
+		Offset:  int32(offset),
 	}
 
 	subjects, err := h.repo.GetQueries().ListSubjectsByDepartment(r.Context(), params)
@@ -368,8 +382,16 @@ func (h *SubjectHandler) UpdateSubject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.DepartmentID <= 0 {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID is required and must be positive")
+	if req.DepartmentID == "" {
+		log.Printf("Subject update failed - Empty department ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID is required")
+		return
+	}
+
+	departmentID, err := uuid.Parse(req.DepartmentID)
+	if err != nil {
+		log.Printf("Subject update failed - Invalid department ID format: %s", req.DepartmentID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
@@ -392,11 +414,13 @@ func (h *SubjectHandler) UpdateSubject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	params := db.UpdateSubjectParams{
-		ID:           id,
-		Code:         strings.TrimSpace(req.Code),
-		Name:         strings.TrimSpace(req.Name),
-		DepartmentID: req.DepartmentID,
-		Year:         req.Year,
+		Column1:  id,
+		Name:     strings.TrimSpace(req.Name),
+		Code:     strings.TrimSpace(req.Code),
+		Column4:  departmentID,
+		Year:     int32(req.Year),
+		Semester: int32(req.Semester),
+		Credits:  int32(req.Credits),
 	}
 
 	subject, err := h.repo.GetQueries().UpdateSubject(r.Context(), params)

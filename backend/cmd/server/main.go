@@ -208,6 +208,7 @@ func setupRouter(
 			r.Route("/departments", func(r chi.Router) {
 				r.Get("/{id}", departmentHandler.GetDepartment)
 				r.With(custommiddleware.RequireAdmin()).Get("/", departmentHandler.ListDepartments)
+				r.With(custommiddleware.RequireAdmin()).Post("/", departmentHandler.CreateDepartment)
 				r.With(custommiddleware.RequireAdmin()).Put("/{id}", departmentHandler.UpdateDepartment)
 				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", departmentHandler.DeleteDepartment)
 			})

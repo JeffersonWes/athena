@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const countSections = `-- name: CountSections :one
@@ -22,22 +24,22 @@ func (q *Queries) CountSections(ctx context.Context) (int64, error) {
 
 const createSection = `-- name: CreateSection :one
 INSERT INTO sections (department_id, name, year) 
-VALUES ($1, $2, $3) RETURNING id, department_id, name, year, created_at
+VALUES ($1::uuid, $2, $3) RETURNING id, name, department_id, year, created_at
 `
 
 type CreateSectionParams struct {
-	DepartmentID int64  `json:"department_id"`
-	Name         string `json:"name"`
-	Year         int32  `json:"year"`
+	Column1 uuid.UUID `json:"column_1"`
+	Name    string    `json:"name"`
+	Year    int32     `json:"year"`
 }
 
 func (q *Queries) CreateSection(ctx context.Context, arg CreateSectionParams) (Section, error) {
-	row := q.db.QueryRow(ctx, createSection, arg.DepartmentID, arg.Name, arg.Year)
+	row := q.db.QueryRow(ctx, createSection, arg.Column1, arg.Name, arg.Year)
 	var i Section
 	err := row.Scan(
 		&i.ID,
-		&i.DepartmentID,
 		&i.Name,
+		&i.DepartmentID,
 		&i.Year,
 		&i.CreatedAt,
 	)
@@ -45,25 +47,25 @@ func (q *Queries) CreateSection(ctx context.Context, arg CreateSectionParams) (S
 }
 
 const deleteSection = `-- name: DeleteSection :exec
-DELETE FROM sections WHERE id = $1
+DELETE FROM sections WHERE id = $1::uuid
 `
 
-func (q *Queries) DeleteSection(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteSection, id)
+func (q *Queries) DeleteSection(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSection, dollar_1)
 	return err
 }
 
 const getSection = `-- name: GetSection :one
-SELECT id, department_id, name, year, created_at FROM sections WHERE id = $1 LIMIT 1
+SELECT id, name, department_id, year, created_at FROM sections WHERE id = $1::uuid LIMIT 1
 `
 
-func (q *Queries) GetSection(ctx context.Context, id int64) (Section, error) {
-	row := q.db.QueryRow(ctx, getSection, id)
+func (q *Queries) GetSection(ctx context.Context, dollar_1 uuid.UUID) (Section, error) {
+	row := q.db.QueryRow(ctx, getSection, dollar_1)
 	var i Section
 	err := row.Scan(
 		&i.ID,
-		&i.DepartmentID,
 		&i.Name,
+		&i.DepartmentID,
 		&i.Year,
 		&i.CreatedAt,
 	)
@@ -71,7 +73,7 @@ func (q *Queries) GetSection(ctx context.Context, id int64) (Section, error) {
 }
 
 const listSections = `-- name: ListSections :many
-SELECT id, department_id, name, year, created_at FROM sections
+SELECT id, name, department_id, year, created_at FROM sections
 ORDER BY department_id, year, name
 LIMIT $1 OFFSET $2
 `
@@ -92,8 +94,8 @@ func (q *Queries) ListSections(ctx context.Context, arg ListSectionsParams) ([]S
 		var i Section
 		if err := rows.Scan(
 			&i.ID,
-			&i.DepartmentID,
 			&i.Name,
+			&i.DepartmentID,
 			&i.Year,
 			&i.CreatedAt,
 		); err != nil {
@@ -108,20 +110,20 @@ func (q *Queries) ListSections(ctx context.Context, arg ListSectionsParams) ([]S
 }
 
 const listSectionsByDepartment = `-- name: ListSectionsByDepartment :many
-SELECT id, department_id, name, year, created_at FROM sections
-WHERE department_id = $1
+SELECT id, name, department_id, year, created_at FROM sections
+WHERE department_id = $1::uuid
 ORDER BY year, name
 LIMIT $2 OFFSET $3
 `
 
 type ListSectionsByDepartmentParams struct {
-	DepartmentID int64 `json:"department_id"`
-	Limit        int32 `json:"limit"`
-	Offset       int32 `json:"offset"`
+	Column1 uuid.UUID `json:"column_1"`
+	Limit   int32     `json:"limit"`
+	Offset  int32     `json:"offset"`
 }
 
 func (q *Queries) ListSectionsByDepartment(ctx context.Context, arg ListSectionsByDepartmentParams) ([]Section, error) {
-	rows, err := q.db.Query(ctx, listSectionsByDepartment, arg.DepartmentID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listSectionsByDepartment, arg.Column1, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +133,8 @@ func (q *Queries) ListSectionsByDepartment(ctx context.Context, arg ListSections
 		var i Section
 		if err := rows.Scan(
 			&i.ID,
-			&i.DepartmentID,
 			&i.Name,
+			&i.DepartmentID,
 			&i.Year,
 			&i.CreatedAt,
 		); err != nil {
@@ -147,7 +149,7 @@ func (q *Queries) ListSectionsByDepartment(ctx context.Context, arg ListSections
 }
 
 const listSectionsByYear = `-- name: ListSectionsByYear :many
-SELECT id, department_id, name, year, created_at FROM sections
+SELECT id, name, department_id, year, created_at FROM sections
 WHERE year = $1
 ORDER BY department_id, name
 LIMIT $2 OFFSET $3
@@ -170,8 +172,8 @@ func (q *Queries) ListSectionsByYear(ctx context.Context, arg ListSectionsByYear
 		var i Section
 		if err := rows.Scan(
 			&i.ID,
-			&i.DepartmentID,
 			&i.Name,
+			&i.DepartmentID,
 			&i.Year,
 			&i.CreatedAt,
 		); err != nil {
@@ -187,30 +189,30 @@ func (q *Queries) ListSectionsByYear(ctx context.Context, arg ListSectionsByYear
 
 const updateSection = `-- name: UpdateSection :one
 UPDATE sections
-SET department_id = $2, name = $3, year = $4
-WHERE id = $1
-RETURNING id, department_id, name, year, created_at
+SET department_id = $2::uuid, name = $3, year = $4
+WHERE id = $1::uuid
+RETURNING id, name, department_id, year, created_at
 `
 
 type UpdateSectionParams struct {
-	ID           int64  `json:"id"`
-	DepartmentID int64  `json:"department_id"`
-	Name         string `json:"name"`
-	Year         int32  `json:"year"`
+	Column1 uuid.UUID `json:"column_1"`
+	Column2 uuid.UUID `json:"column_2"`
+	Name    string    `json:"name"`
+	Year    int32     `json:"year"`
 }
 
 func (q *Queries) UpdateSection(ctx context.Context, arg UpdateSectionParams) (Section, error) {
 	row := q.db.QueryRow(ctx, updateSection,
-		arg.ID,
-		arg.DepartmentID,
+		arg.Column1,
+		arg.Column2,
 		arg.Name,
 		arg.Year,
 	)
 	var i Section
 	err := row.Scan(
 		&i.ID,
-		&i.DepartmentID,
 		&i.Name,
+		&i.DepartmentID,
 		&i.Year,
 		&i.CreatedAt,
 	)

@@ -13,20 +13,18 @@ SELECT * FROM users WHERE email = $1 LIMIT 1;
 
 -- name: ListUsers :many
 SELECT * FROM users
-ORDER BY created_at DESC
+ORDER BY full_name
 LIMIT $1 OFFSET $2;
 
 -- name: ListUsersByRole :many
 SELECT * FROM users
 WHERE role = $1
-ORDER BY full_name
-LIMIT $2 OFFSET $3;
+ORDER BY full_name;
 
 -- name: ListUsersByDepartment :many
 SELECT * FROM users
 WHERE department_id = $1
-ORDER BY full_name
-LIMIT $2 OFFSET $3;
+ORDER BY full_name;
 
 -- name: ListUsersBySection :many
 SELECT * FROM users
@@ -36,13 +34,13 @@ LIMIT $2 OFFSET $3;
 
 -- name: UpdateUser :one
 UPDATE users
-SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7
+SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
 
 -- name: UpdateUserPassword :exec
 UPDATE users
-SET password_hash = $2
+SET password_hash = $2, updated_at = NOW()
 WHERE id = $1;
 
 -- name: DeleteUser :exec

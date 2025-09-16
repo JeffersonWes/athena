@@ -3,10 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
-	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/repository"
 )
@@ -53,7 +52,7 @@ func (s *OnDutyService) CreateOnDutyRequestWithValidation(ctx context.Context, p
 }
 
 // ApproveByTutor approves an on-duty request by tutor
-func (s *OnDutyService) ApproveByTutor(ctx context.Context, requestID int64, tutorID int64) (db.OnDutyRequest, error) {
+func (s *OnDutyService) ApproveByTutor(ctx context.Context, requestID uuid.UUID, tutorID uuid.UUID) (db.OnDutyRequest, error) {
 	// Verify the tutor is authorized for this request
 	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
 	if err != nil {
@@ -77,7 +76,7 @@ func (s *OnDutyService) ApproveByTutor(ctx context.Context, requestID int64, tut
 }
 
 // ApproveByHOD approves an on-duty request by HOD
-func (s *OnDutyService) ApproveByHOD(ctx context.Context, requestID int64, hodID int64) (db.OnDutyRequest, error) {
+func (s *OnDutyService) ApproveByHOD(ctx context.Context, requestID uuid.UUID, hodID uuid.UUID) (db.OnDutyRequest, error) {
 	// Verify the HOD is authorized for this request
 	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
 	if err != nil {
@@ -101,7 +100,7 @@ func (s *OnDutyService) ApproveByHOD(ctx context.Context, requestID int64, hodID
 }
 
 // RejectRequest rejects an on-duty request
-func (s *OnDutyService) RejectRequest(ctx context.Context, requestID int64, userID int64, userRole string) (db.OnDutyRequest, error) {
+func (s *OnDutyService) RejectRequest(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, userRole string) (db.OnDutyRequest, error) {
 	// Verify authorization based on role
 	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
 	if err != nil {
@@ -137,7 +136,7 @@ func (s *OnDutyService) ListAllOnDutyRequests(ctx context.Context, limit, offset
 }
 
 // ListOnDutyRequestsByStudent lists on-duty requests for a specific student with pagination
-func (s *OnDutyService) ListOnDutyRequestsByStudent(ctx context.Context, studentID int64, limit, offset int32) ([]db.OnDutyRequest, error) {
+func (s *OnDutyService) ListOnDutyRequestsByStudent(ctx context.Context, studentID uuid.UUID, limit, offset int32) ([]db.OnDutyRequest, error) {
 	params := db.ListOnDutyRequestsByStudentParams{
 		StudentID: studentID,
 		Limit:     limit,
@@ -147,7 +146,7 @@ func (s *OnDutyService) ListOnDutyRequestsByStudent(ctx context.Context, student
 }
 
 // DeleteOnDutyRequest deletes an on-duty request with authorization checks
-func (s *OnDutyService) DeleteOnDutyRequest(ctx context.Context, requestID int64, userID int64, userRole string) error {
+func (s *OnDutyService) DeleteOnDutyRequest(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, userRole string) error {
 	// Get the request to check authorization
 	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
 	if err != nil {
@@ -182,9 +181,9 @@ func (s *OnDutyService) DeleteOnDutyRequest(ctx context.Context, requestID int64
 }
 
 // UpdateOnDutyRequest updates an on-duty request with authorization checks
-func (s *OnDutyService) UpdateOnDutyRequest(ctx context.Context, requestID int64, tutorID int64, hodID int64, reason string, startDate time.Time, endDate time.Time, userID int64, userRole string) (db.OnDutyRequest, error) {
+func (s *OnDutyService) UpdateOnDutyRequest(ctx context.Context, updateParams db.UpdateOnDutyRequestParams, userID uuid.UUID, userRole string) (db.OnDutyRequest, error) {
 	// Get the request to check authorization
-	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
+	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, updateParams.ID)
 	if err != nil {
 		return db.OnDutyRequest{}, fmt.Errorf("failed to get request: %w", err)
 	}
@@ -211,14 +210,14 @@ func (s *OnDutyService) UpdateOnDutyRequest(ctx context.Context, requestID int64
 	}
 
 	params := db.UpdateOnDutyRequestParams{
-		ID:          requestID,
-		TutorID:     tutorID,
-		HodID:       hodID,
-		DocumentUrl: request.DocumentUrl, // Keep existing document URL
-		Reason:      pgtype.Text{String: reason, Valid: true},
-		Status:      request.Status, // Keep existing status
-		StartDate:   pgtype.Date{Time: startDate, Valid: true},
-		EndDate:     pgtype.Date{Time: endDate, Valid: true},
+		ID:          updateParams.ID,
+		TutorID:     updateParams.TutorID,
+		HodID:       updateParams.HodID,
+		DocumentUrl: updateParams.DocumentUrl,
+		Reason:      updateParams.Reason,
+		Status:      updateParams.Status,
+		StartDate:   updateParams.StartDate,
+		EndDate:     updateParams.EndDate,
 	}
 
 	return s.repo.GetQueries().UpdateOnDutyRequest(ctx, params)

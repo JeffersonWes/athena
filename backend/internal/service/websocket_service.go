@@ -8,12 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/nats-io/nats.go"
 )
 
 type WebSocketService struct {
-	clients    map[int64]map[*websocket.Conn]bool // userID -> connections
+	clients    map[uuid.UUID]map[*websocket.Conn]bool // userID -> connections
 	clientsMux sync.RWMutex
 	upgrader   websocket.Upgrader
 	natsConn   *nats.Conn
@@ -32,10 +33,14 @@ type ClientMessage struct {
 	Data interface{} `json:"data,omitempty"`
 }
 
+type ConnectionStats struct {
+	TotalConnections int         `json:"total_connections"`
+	ActiveUsers      []uuid.UUID `json:"active_users"`
+}
 
 func NewWebSocketService(natsConn *nats.Conn) *WebSocketService {
 	ws := &WebSocketService{
-		clients:  make(map[int64]map[*websocket.Conn]bool),
+		clients:  make(map[uuid.UUID]map[*websocket.Conn]bool),
 		natsConn: natsConn,
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
@@ -100,7 +105,7 @@ func (ws *WebSocketService) subscribeToNATSEvents() {
 	})
 }
 
-func (ws *WebSocketService) HandleWebSocket(w http.ResponseWriter, r *http.Request, userID int64) {
+func (ws *WebSocketService) HandleWebSocket(w http.ResponseWriter, r *http.Request, userID uuid.UUID) {
 	conn, err := ws.upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("WebSocket upgrade error: %v", err)
@@ -125,7 +130,7 @@ func (ws *WebSocketService) HandleWebSocket(w http.ResponseWriter, r *http.Reque
 	ws.handleConnection(conn, userID)
 }
 
-func (ws *WebSocketService) registerClient(userID int64, conn *websocket.Conn) {
+func (ws *WebSocketService) registerClient(userID uuid.UUID, conn *websocket.Conn) {
 	ws.clientsMux.Lock()
 	defer ws.clientsMux.Unlock()
 
@@ -134,10 +139,10 @@ func (ws *WebSocketService) registerClient(userID int64, conn *websocket.Conn) {
 	}
 	ws.clients[userID][conn] = true
 
-	log.Printf("Client registered: userID=%d, total connections=%d", userID, len(ws.clients[userID]))
+	log.Printf("Client registered: userID=%s, total connections=%d", userID, len(ws.clients[userID]))
 }
 
-func (ws *WebSocketService) unregisterClient(userID int64, conn *websocket.Conn) {
+func (ws *WebSocketService) unregisterClient(userID uuid.UUID, conn *websocket.Conn) {
 	ws.clientsMux.Lock()
 	defer ws.clientsMux.Unlock()
 
@@ -148,10 +153,10 @@ func (ws *WebSocketService) unregisterClient(userID int64, conn *websocket.Conn)
 		}
 	}
 
-	log.Printf("Client unregistered: userID=%d", userID)
+	log.Printf("Client unregistered: userID=%s", userID)
 }
 
-func (ws *WebSocketService) handleConnection(conn *websocket.Conn, userID int64) {
+func (ws *WebSocketService) handleConnection(conn *websocket.Conn, userID uuid.UUID) {
 	// Set read deadline and pong handler for keepalive
 	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
 	conn.SetPongHandler(func(string) error {
@@ -189,7 +194,7 @@ func (ws *WebSocketService) handleConnection(conn *websocket.Conn, userID int64)
 	}
 }
 
-func (ws *WebSocketService) handleClientMessage(conn *websocket.Conn, userID int64, msg ClientMessage) {
+func (ws *WebSocketService) handleClientMessage(conn *websocket.Conn, userID uuid.UUID, msg ClientMessage) {
 	switch msg.Type {
 	case "ping":
 		response := NotificationMessage{
@@ -200,9 +205,9 @@ func (ws *WebSocketService) handleClientMessage(conn *websocket.Conn, userID int
 		ws.sendToConnection(conn, response)
 	case "subscribe":
 		// Handle subscription to specific channels
-		log.Printf("User %d subscribed to: %v", userID, msg.Data)
+		log.Printf("User %s subscribed to: %v", userID, msg.Data)
 	default:
-		log.Printf("Unknown message type from user %d: %s", userID, msg.Type)
+		log.Printf("Unknown message type from user %s: %s", userID, msg.Type)
 	}
 }
 
@@ -213,8 +218,22 @@ func (ws *WebSocketService) sendToConnection(conn *websocket.Conn, message Notif
 	}
 }
 
+func (ws *WebSocketService) sendToUser(userID uuid.UUID, message NotificationMessage) {
+	ws.clientsMux.RLock()
+	connections, exists := ws.clients[userID]
+	ws.clientsMux.RUnlock()
+
+	if !exists {
+		return
+	}
+
+	for conn := range connections {
+		go ws.sendToConnection(conn, message)
+	}
+}
+
 // SendToUser sends a notification to a specific user
-func (ws *WebSocketService) SendToUser(userID int64, message NotificationMessage) {
+func (ws *WebSocketService) sendToUserWithCallback(userID uuid.UUID, message NotificationMessage, callback func(c *websocket.Conn, uid uuid.UUID)) {
 	ws.clientsMux.RLock()
 	connections, exists := ws.clients[userID]
 	ws.clientsMux.RUnlock()
@@ -229,9 +248,9 @@ func (ws *WebSocketService) SendToUser(userID int64, message NotificationMessage
 }
 
 // SendToUsers sends a notification to multiple users
-func (ws *WebSocketService) SendToUsers(userIDs []int64, message NotificationMessage) {
+func (ws *WebSocketService) SendToUsers(userIDs []uuid.UUID, message NotificationMessage) {
 	for _, userID := range userIDs {
-		ws.SendToUser(userID, message)
+		ws.sendToUser(userID, message)
 	}
 }
 
@@ -242,7 +261,7 @@ func (ws *WebSocketService) broadcastToAll(message NotificationMessage) {
 
 	for userID, connections := range ws.clients {
 		for conn := range connections {
-			go func(c *websocket.Conn, uid int64) {
+			go func(c *websocket.Conn, uid uuid.UUID) {
 				ws.sendToConnection(c, message)
 			}(conn, userID)
 		}
@@ -260,19 +279,20 @@ func (ws *WebSocketService) broadcastToSection(message NotificationMessage) {
 func (ws *WebSocketService) broadcastToUser(message NotificationMessage) {
 	// Extract user ID from message data
 	if data, ok := message.Data.(map[string]interface{}); ok {
-		if userIDFloat, ok := data["user_id"].(float64); ok {
-			userID := int64(userIDFloat)
-			ws.SendToUser(userID, message)
+		if userIDStr, ok := data["user_id"].(string); ok {
+			if userID, err := uuid.Parse(userIDStr); err == nil {
+				ws.sendToUser(userID, message)
+			}
 		}
 	}
 }
 
 // GetConnectedUsers returns the list of currently connected user IDs
-func (ws *WebSocketService) GetConnectedUsers() []int64 {
+func (ws *WebSocketService) GetConnectedUsers() []uuid.UUID {
 	ws.clientsMux.RLock()
 	defer ws.clientsMux.RUnlock()
 
-	userIDs := make([]int64, 0, len(ws.clients))
+	userIDs := make([]uuid.UUID, 0, len(ws.clients))
 	for userID := range ws.clients {
 		userIDs = append(userIDs, userID)
 	}

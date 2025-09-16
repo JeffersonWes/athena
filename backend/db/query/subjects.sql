@@ -1,38 +1,38 @@
 -- name: CreateSubject :one
-INSERT INTO subjects (code, name, department_id, year) 
-VALUES ($1, $2, $3, $4) RETURNING *;
+INSERT INTO subjects (name, code, department_id, year, semester, credits) 
+VALUES ($1, $2, $3::uuid, $4, $5, $6) RETURNING *;
 
 -- name: GetSubject :one
-SELECT * FROM subjects WHERE id = $1 LIMIT 1;
+SELECT * FROM subjects WHERE id = $1::uuid LIMIT 1;
 
 -- name: GetSubjectByCode :one
 SELECT * FROM subjects WHERE code = $1 LIMIT 1;
 
 -- name: ListSubjects :many
 SELECT * FROM subjects
-ORDER BY department_id, year, name
+ORDER BY department_id, year, semester, name
 LIMIT $1 OFFSET $2;
 
 -- name: ListSubjectsByDepartment :many
 SELECT * FROM subjects
-WHERE department_id = $1
-ORDER BY year, name
+WHERE department_id = $1::uuid
+ORDER BY year, semester, name
 LIMIT $2 OFFSET $3;
 
 -- name: ListSubjectsByYear :many
 SELECT * FROM subjects
 WHERE year = $1
-ORDER BY department_id, name
+ORDER BY department_id, semester, name
 LIMIT $2 OFFSET $3;
 
 -- name: UpdateSubject :one
 UPDATE subjects
-SET code = $2, name = $3, department_id = $4, year = $5
-WHERE id = $1
+SET name = $2, code = $3, department_id = $4::uuid, year = $5, semester = $6, credits = $7
+WHERE id = $1::uuid
 RETURNING *;
 
 -- name: DeleteSubject :exec
-DELETE FROM subjects WHERE id = $1;
+DELETE FROM subjects WHERE id = $1::uuid;
 
 -- name: CountSubjects :one
 SELECT COUNT(*) FROM subjects;

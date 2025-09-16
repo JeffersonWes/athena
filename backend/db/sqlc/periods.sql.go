@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -23,17 +24,17 @@ func (q *Queries) CountPeriods(ctx context.Context) (int64, error) {
 }
 
 const createPeriod = `-- name: CreatePeriod :one
-INSERT INTO periods (section_id, day_order_id, period_number, subject_id, teacher_id, venue) 
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at
+INSERT INTO periods (section_id, day_order_id, period_number, subject_id, start_time, end_time) 
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, section_id, subject_id, day_order_id, period_number, start_time, end_time, created_at
 `
 
 type CreatePeriodParams struct {
-	SectionID    int64  `json:"section_id"`
-	DayOrderID   int32  `json:"day_order_id"`
-	PeriodNumber int32  `json:"period_number"`
-	SubjectID    int64  `json:"subject_id"`
-	TeacherID    int64  `json:"teacher_id"`
-	Venue        string `json:"venue"`
+	SectionID    uuid.UUID   `json:"section_id"`
+	DayOrderID   uuid.UUID   `json:"day_order_id"`
+	PeriodNumber int32       `json:"period_number"`
+	SubjectID    uuid.UUID   `json:"subject_id"`
+	StartTime    pgtype.Time `json:"start_time"`
+	EndTime      pgtype.Time `json:"end_time"`
 }
 
 func (q *Queries) CreatePeriod(ctx context.Context, arg CreatePeriodParams) (Period, error) {
@@ -42,18 +43,18 @@ func (q *Queries) CreatePeriod(ctx context.Context, arg CreatePeriodParams) (Per
 		arg.DayOrderID,
 		arg.PeriodNumber,
 		arg.SubjectID,
-		arg.TeacherID,
-		arg.Venue,
+		arg.StartTime,
+		arg.EndTime,
 	)
 	var i Period
 	err := row.Scan(
 		&i.ID,
 		&i.SectionID,
+		&i.SubjectID,
 		&i.DayOrderID,
 		&i.PeriodNumber,
-		&i.SubjectID,
-		&i.TeacherID,
-		&i.Venue,
+		&i.StartTime,
+		&i.EndTime,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -63,79 +64,77 @@ const deletePeriod = `-- name: DeletePeriod :exec
 DELETE FROM periods WHERE id = $1
 `
 
-func (q *Queries) DeletePeriod(ctx context.Context, id int64) error {
+func (q *Queries) DeletePeriod(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePeriod, id)
 	return err
 }
 
 const getPeriod = `-- name: GetPeriod :one
-SELECT id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at FROM periods WHERE id = $1 LIMIT 1
+SELECT id, section_id, subject_id, day_order_id, period_number, start_time, end_time, created_at FROM periods WHERE id = $1 LIMIT 1
 `
 
-func (q *Queries) GetPeriod(ctx context.Context, id int64) (Period, error) {
+func (q *Queries) GetPeriod(ctx context.Context, id uuid.UUID) (Period, error) {
 	row := q.db.QueryRow(ctx, getPeriod, id)
 	var i Period
 	err := row.Scan(
 		&i.ID,
 		&i.SectionID,
+		&i.SubjectID,
 		&i.DayOrderID,
 		&i.PeriodNumber,
-		&i.SubjectID,
-		&i.TeacherID,
-		&i.Venue,
+		&i.StartTime,
+		&i.EndTime,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getPeriodForUpdate = `-- name: GetPeriodForUpdate :one
-SELECT id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at FROM periods 
+SELECT id, section_id, subject_id, day_order_id, period_number, start_time, end_time, created_at FROM periods 
 WHERE id = $1 
 FOR UPDATE
 `
 
-func (q *Queries) GetPeriodForUpdate(ctx context.Context, id int64) (Period, error) {
+func (q *Queries) GetPeriodForUpdate(ctx context.Context, id uuid.UUID) (Period, error) {
 	row := q.db.QueryRow(ctx, getPeriodForUpdate, id)
 	var i Period
 	err := row.Scan(
 		&i.ID,
 		&i.SectionID,
+		&i.SubjectID,
 		&i.DayOrderID,
 		&i.PeriodNumber,
-		&i.SubjectID,
-		&i.TeacherID,
-		&i.Venue,
+		&i.StartTime,
+		&i.EndTime,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getScheduleByDayOrder = `-- name: GetScheduleByDayOrder :many
-SELECT p.id, p.section_id, p.day_order_id, p.period_number, p.subject_id, p.teacher_id, p.venue, p.created_at, s.name as subject_name, s.code as subject_code, u.full_name as teacher_name
+SELECT p.id, p.section_id, p.subject_id, p.day_order_id, p.period_number, p.start_time, p.end_time, p.created_at, s.name as subject_name, s.code as subject_code
 FROM periods p
 JOIN subjects s ON p.subject_id = s.id
-JOIN users u ON p.teacher_id = u.id
 WHERE p.section_id = $1 AND p.day_order_id = $2
 ORDER BY p.period_number
 `
 
 type GetScheduleByDayOrderParams struct {
-	SectionID  int64 `json:"section_id"`
-	DayOrderID int32 `json:"day_order_id"`
+	SectionID  uuid.UUID `json:"section_id"`
+	DayOrderID uuid.UUID `json:"day_order_id"`
 }
 
 type GetScheduleByDayOrderRow struct {
-	ID           int64              `json:"id"`
-	SectionID    int64              `json:"section_id"`
-	DayOrderID   int32              `json:"day_order_id"`
+	ID           uuid.UUID          `json:"id"`
+	SectionID    uuid.UUID          `json:"section_id"`
+	SubjectID    uuid.UUID          `json:"subject_id"`
+	DayOrderID   uuid.UUID          `json:"day_order_id"`
 	PeriodNumber int32              `json:"period_number"`
-	SubjectID    int64              `json:"subject_id"`
-	TeacherID    int64              `json:"teacher_id"`
-	Venue        string             `json:"venue"`
+	StartTime    pgtype.Time        `json:"start_time"`
+	EndTime      pgtype.Time        `json:"end_time"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	SubjectName  string             `json:"subject_name"`
 	SubjectCode  string             `json:"subject_code"`
-	TeacherName  string             `json:"teacher_name"`
 }
 
 func (q *Queries) GetScheduleByDayOrder(ctx context.Context, arg GetScheduleByDayOrderParams) ([]GetScheduleByDayOrderRow, error) {
@@ -150,15 +149,14 @@ func (q *Queries) GetScheduleByDayOrder(ctx context.Context, arg GetScheduleByDa
 		if err := rows.Scan(
 			&i.ID,
 			&i.SectionID,
+			&i.SubjectID,
 			&i.DayOrderID,
 			&i.PeriodNumber,
-			&i.SubjectID,
-			&i.TeacherID,
-			&i.Venue,
+			&i.StartTime,
+			&i.EndTime,
 			&i.CreatedAt,
 			&i.SubjectName,
 			&i.SubjectCode,
-			&i.TeacherName,
 		); err != nil {
 			return nil, err
 		}
@@ -171,7 +169,7 @@ func (q *Queries) GetScheduleByDayOrder(ctx context.Context, arg GetScheduleByDa
 }
 
 const listPeriods = `-- name: ListPeriods :many
-SELECT id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at FROM periods
+SELECT id, section_id, subject_id, day_order_id, period_number, start_time, end_time, created_at FROM periods
 ORDER BY section_id, day_order_id, period_number
 LIMIT $1 OFFSET $2
 `
@@ -193,11 +191,11 @@ func (q *Queries) ListPeriods(ctx context.Context, arg ListPeriodsParams) ([]Per
 		if err := rows.Scan(
 			&i.ID,
 			&i.SectionID,
+			&i.SubjectID,
 			&i.DayOrderID,
 			&i.PeriodNumber,
-			&i.SubjectID,
-			&i.TeacherID,
-			&i.Venue,
+			&i.StartTime,
+			&i.EndTime,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -211,16 +209,16 @@ func (q *Queries) ListPeriods(ctx context.Context, arg ListPeriodsParams) ([]Per
 }
 
 const listPeriodsBySection = `-- name: ListPeriodsBySection :many
-SELECT id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at FROM periods
+SELECT id, section_id, subject_id, day_order_id, period_number, start_time, end_time, created_at FROM periods
 WHERE section_id = $1
 ORDER BY day_order_id, period_number
 LIMIT $2 OFFSET $3
 `
 
 type ListPeriodsBySectionParams struct {
-	SectionID int64 `json:"section_id"`
-	Limit     int32 `json:"limit"`
-	Offset    int32 `json:"offset"`
+	SectionID uuid.UUID `json:"section_id"`
+	Limit     int32     `json:"limit"`
+	Offset    int32     `json:"offset"`
 }
 
 func (q *Queries) ListPeriodsBySection(ctx context.Context, arg ListPeriodsBySectionParams) ([]Period, error) {
@@ -235,53 +233,11 @@ func (q *Queries) ListPeriodsBySection(ctx context.Context, arg ListPeriodsBySec
 		if err := rows.Scan(
 			&i.ID,
 			&i.SectionID,
+			&i.SubjectID,
 			&i.DayOrderID,
 			&i.PeriodNumber,
-			&i.SubjectID,
-			&i.TeacherID,
-			&i.Venue,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listPeriodsByTeacher = `-- name: ListPeriodsByTeacher :many
-SELECT id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at FROM periods
-WHERE teacher_id = $1
-ORDER BY day_order_id, period_number
-LIMIT $2 OFFSET $3
-`
-
-type ListPeriodsByTeacherParams struct {
-	TeacherID int64 `json:"teacher_id"`
-	Limit     int32 `json:"limit"`
-	Offset    int32 `json:"offset"`
-}
-
-func (q *Queries) ListPeriodsByTeacher(ctx context.Context, arg ListPeriodsByTeacherParams) ([]Period, error) {
-	rows, err := q.db.Query(ctx, listPeriodsByTeacher, arg.TeacherID, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Period{}
-	for rows.Next() {
-		var i Period
-		if err := rows.Scan(
-			&i.ID,
-			&i.SectionID,
-			&i.DayOrderID,
-			&i.PeriodNumber,
-			&i.SubjectID,
-			&i.TeacherID,
-			&i.Venue,
+			&i.StartTime,
+			&i.EndTime,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -296,19 +252,19 @@ func (q *Queries) ListPeriodsByTeacher(ctx context.Context, arg ListPeriodsByTea
 
 const updatePeriod = `-- name: UpdatePeriod :one
 UPDATE periods
-SET section_id = $2, day_order_id = $3, period_number = $4, subject_id = $5, teacher_id = $6, venue = $7
+SET section_id = $2, day_order_id = $3, period_number = $4, subject_id = $5, start_time = $6, end_time = $7
 WHERE id = $1
-RETURNING id, section_id, day_order_id, period_number, subject_id, teacher_id, venue, created_at
+RETURNING id, section_id, subject_id, day_order_id, period_number, start_time, end_time, created_at
 `
 
 type UpdatePeriodParams struct {
-	ID           int64  `json:"id"`
-	SectionID    int64  `json:"section_id"`
-	DayOrderID   int32  `json:"day_order_id"`
-	PeriodNumber int32  `json:"period_number"`
-	SubjectID    int64  `json:"subject_id"`
-	TeacherID    int64  `json:"teacher_id"`
-	Venue        string `json:"venue"`
+	ID           uuid.UUID   `json:"id"`
+	SectionID    uuid.UUID   `json:"section_id"`
+	DayOrderID   uuid.UUID   `json:"day_order_id"`
+	PeriodNumber int32       `json:"period_number"`
+	SubjectID    uuid.UUID   `json:"subject_id"`
+	StartTime    pgtype.Time `json:"start_time"`
+	EndTime      pgtype.Time `json:"end_time"`
 }
 
 func (q *Queries) UpdatePeriod(ctx context.Context, arg UpdatePeriodParams) (Period, error) {
@@ -318,18 +274,18 @@ func (q *Queries) UpdatePeriod(ctx context.Context, arg UpdatePeriodParams) (Per
 		arg.DayOrderID,
 		arg.PeriodNumber,
 		arg.SubjectID,
-		arg.TeacherID,
-		arg.Venue,
+		arg.StartTime,
+		arg.EndTime,
 	)
 	var i Period
 	err := row.Scan(
 		&i.ID,
 		&i.SectionID,
+		&i.SubjectID,
 		&i.DayOrderID,
 		&i.PeriodNumber,
-		&i.SubjectID,
-		&i.TeacherID,
-		&i.Venue,
+		&i.StartTime,
+		&i.EndTime,
 		&i.CreatedAt,
 	)
 	return i, err

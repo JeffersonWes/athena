@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -24,13 +25,13 @@ func NewSectionHandler(repo *repository.Repository) *SectionHandler {
 }
 
 type CreateSectionRequest struct {
-	DepartmentID int64  `json:"department_id"`
+	DepartmentID string `json:"department_id"`
 	Name         string `json:"name"`
 	Year         int32  `json:"year"`
 }
 
 type UpdateSectionRequest struct {
-	DepartmentID int64  `json:"department_id"`
+	DepartmentID string `json:"department_id"`
 	Name         string `json:"name"`
 	Year         int32  `json:"year"`
 }
@@ -52,29 +53,36 @@ func (h *SectionHandler) CreateSection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(req.Name) > 50 {
-		log.Printf("Section creation failed - Name too long: %d characters", len(req.Name))
+		log.Printf("Section creation failed - Name too long: %s", req.Name)
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Section name must be 50 characters or less")
 		return
 	}
 
-	if req.DepartmentID <= 0 {
-		log.Printf("Section creation failed - Invalid department_id: %d", req.DepartmentID)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID must be a positive integer")
+	if req.DepartmentID == "" {
+		log.Printf("Section creation failed - Empty department ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID is required")
 		return
 	}
 
-	if req.Year < 2000 || req.Year > 2100 {
+	departmentID, err := uuid.Parse(req.DepartmentID)
+	if err != nil {
+		log.Printf("Section creation failed - Invalid department ID format: %s", req.DepartmentID)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
+		return
+	}
+
+	if req.Year <= 0 {
 		log.Printf("Section creation failed - Invalid year: %d", req.Year)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Year must be between 2000 and 2100")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Year is required and must be positive")
 		return
 	}
 
 	// Check if department exists
-	department, err := h.repo.GetQueries().GetDepartment(r.Context(), req.DepartmentID)
+	department, err := h.repo.GetQueries().GetDepartment(r.Context(), departmentID)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Section creation failed - Department not found: ID %d", req.DepartmentID)
-			auth.WriteErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Department with ID %d does not exist", req.DepartmentID))
+			log.Printf("Section creation failed - Department not found: ID %s", departmentID)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Department with ID %s does not exist", departmentID))
 		} else {
 			log.Printf("Section creation failed - Database error checking department: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to validate department: database error")
@@ -83,9 +91,9 @@ func (h *SectionHandler) CreateSection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	params := db.CreateSectionParams{
-		DepartmentID: req.DepartmentID,
-		Name:         req.Name,
-		Year:         req.Year,
+		Column1: departmentID,
+		Name:    req.Name,
+		Year:    req.Year,
 	}
 
 	section, err := h.repo.GetQueries().CreateSection(r.Context(), params)
@@ -163,10 +171,10 @@ func (h *SectionHandler) ListSections(w http.ResponseWriter, r *http.Request) {
 
 	// Handle filtering by department
 	if departmentIDStr != "" {
-		departmentID, err := strconv.ParseInt(departmentIDStr, 10, 64)
-		if err != nil || departmentID <= 0 {
-			log.Printf("List sections failed - Invalid department_id: %s", departmentIDStr)
-			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department_id: must be a positive integer")
+		departmentID, err := uuid.Parse(departmentIDStr)
+		if err != nil {
+			log.Printf("List sections failed - Invalid department_id format: %s", departmentIDStr)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department_id: must be a valid UUID")
 			return
 		}
 
@@ -174,8 +182,8 @@ func (h *SectionHandler) ListSections(w http.ResponseWriter, r *http.Request) {
 		_, err = h.repo.GetQueries().GetDepartment(r.Context(), departmentID)
 		if err != nil {
 			if err == pgx.ErrNoRows {
-				log.Printf("List sections failed - Department not found: ID %d", departmentID)
-				auth.WriteErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Department with ID %d does not exist", departmentID))
+				log.Printf("List sections failed - Department not found: ID %s", departmentID)
+				auth.WriteErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Department with ID %s does not exist", departmentID))
 			} else {
 				log.Printf("List sections failed - Database error checking department: %v", err)
 				auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to validate department: database error")
@@ -184,9 +192,9 @@ func (h *SectionHandler) ListSections(w http.ResponseWriter, r *http.Request) {
 		}
 
 		params := db.ListSectionsByDepartmentParams{
-			DepartmentID: departmentID,
-			Limit:        int32(limit),
-			Offset:       int32(offset),
+			Column1: departmentID,
+			Limit:   int32(limit),
+			Offset:  int32(offset),
 		}
 
 		sections, err := h.repo.GetQueries().ListSectionsByDepartment(r.Context(), params)
@@ -314,14 +322,21 @@ func (h *SectionHandler) UpdateSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.DepartmentID <= 0 {
-		log.Printf("Update section failed - Invalid department_id: %d for ID %d", req.DepartmentID, id)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID must be a positive integer")
+	if req.DepartmentID == "" {
+		log.Printf("Update section failed - Empty department ID for ID %s", id)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Department ID is required")
+		return
+	}
+
+	departmentID, err := uuid.Parse(req.DepartmentID)
+	if err != nil {
+		log.Printf("Update section failed - Invalid department ID format: %s for ID %s", req.DepartmentID, id)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
 		return
 	}
 
 	if req.Year < 2000 || req.Year > 2100 {
-		log.Printf("Update section failed - Invalid year: %d for ID %d", req.Year, id)
+		log.Printf("Update section failed - Invalid year: %d for ID %s", req.Year, id)
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Year must be between 2000 and 2100")
 		return
 	}
@@ -330,8 +345,8 @@ func (h *SectionHandler) UpdateSection(w http.ResponseWriter, r *http.Request) {
 	_, err = h.repo.GetQueries().GetSection(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Update section failed - Section not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Section with ID %d not found", id))
+			log.Printf("Update section failed - Section not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Section with ID %s not found", id))
 		} else {
 			log.Printf("Update section failed - Database error checking existence: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to check section existence: database error")
@@ -340,11 +355,11 @@ func (h *SectionHandler) UpdateSection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if department exists
-	department, err := h.repo.GetQueries().GetDepartment(r.Context(), req.DepartmentID)
+	department, err := h.repo.GetQueries().GetDepartment(r.Context(), departmentID)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Update section failed - Department not found: ID %d", req.DepartmentID)
-			auth.WriteErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Department with ID %d does not exist", req.DepartmentID))
+			log.Printf("Update section failed - Department not found: ID %s", departmentID)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, fmt.Sprintf("Department with ID %s does not exist", departmentID))
 		} else {
 			log.Printf("Update section failed - Database error checking department: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to validate department: database error")
@@ -353,10 +368,10 @@ func (h *SectionHandler) UpdateSection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	params := db.UpdateSectionParams{
-		ID:           id,
-		DepartmentID: req.DepartmentID,
-		Name:         req.Name,
-		Year:         req.Year,
+		Column1: id,
+		Column2: departmentID,
+		Name:    req.Name,
+		Year:    req.Year,
 	}
 
 	section, err := h.repo.GetQueries().UpdateSection(r.Context(), params)

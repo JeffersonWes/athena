@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const countSubjects = `-- name: CountSubjects :one
@@ -21,65 +23,73 @@ func (q *Queries) CountSubjects(ctx context.Context) (int64, error) {
 }
 
 const createSubject = `-- name: CreateSubject :one
-INSERT INTO subjects (code, name, department_id, year) 
-VALUES ($1, $2, $3, $4) RETURNING id, code, name, department_id, year, created_at
+INSERT INTO subjects (name, code, department_id, year, semester, credits) 
+VALUES ($1, $2, $3::uuid, $4, $5, $6) RETURNING id, name, code, department_id, year, semester, credits, created_at
 `
 
 type CreateSubjectParams struct {
-	Code         string `json:"code"`
-	Name         string `json:"name"`
-	DepartmentID int64  `json:"department_id"`
-	Year         int32  `json:"year"`
+	Name     string    `json:"name"`
+	Code     string    `json:"code"`
+	Column3  uuid.UUID `json:"column_3"`
+	Year     int32     `json:"year"`
+	Semester int32     `json:"semester"`
+	Credits  int32     `json:"credits"`
 }
 
 func (q *Queries) CreateSubject(ctx context.Context, arg CreateSubjectParams) (Subject, error) {
 	row := q.db.QueryRow(ctx, createSubject,
-		arg.Code,
 		arg.Name,
-		arg.DepartmentID,
+		arg.Code,
+		arg.Column3,
 		arg.Year,
+		arg.Semester,
+		arg.Credits,
 	)
 	var i Subject
 	err := row.Scan(
 		&i.ID,
-		&i.Code,
 		&i.Name,
+		&i.Code,
 		&i.DepartmentID,
 		&i.Year,
+		&i.Semester,
+		&i.Credits,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const deleteSubject = `-- name: DeleteSubject :exec
-DELETE FROM subjects WHERE id = $1
+DELETE FROM subjects WHERE id = $1::uuid
 `
 
-func (q *Queries) DeleteSubject(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteSubject, id)
+func (q *Queries) DeleteSubject(ctx context.Context, dollar_1 uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSubject, dollar_1)
 	return err
 }
 
 const getSubject = `-- name: GetSubject :one
-SELECT id, code, name, department_id, year, created_at FROM subjects WHERE id = $1 LIMIT 1
+SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects WHERE id = $1::uuid LIMIT 1
 `
 
-func (q *Queries) GetSubject(ctx context.Context, id int64) (Subject, error) {
-	row := q.db.QueryRow(ctx, getSubject, id)
+func (q *Queries) GetSubject(ctx context.Context, dollar_1 uuid.UUID) (Subject, error) {
+	row := q.db.QueryRow(ctx, getSubject, dollar_1)
 	var i Subject
 	err := row.Scan(
 		&i.ID,
-		&i.Code,
 		&i.Name,
+		&i.Code,
 		&i.DepartmentID,
 		&i.Year,
+		&i.Semester,
+		&i.Credits,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getSubjectByCode = `-- name: GetSubjectByCode :one
-SELECT id, code, name, department_id, year, created_at FROM subjects WHERE code = $1 LIMIT 1
+SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects WHERE code = $1 LIMIT 1
 `
 
 func (q *Queries) GetSubjectByCode(ctx context.Context, code string) (Subject, error) {
@@ -87,18 +97,20 @@ func (q *Queries) GetSubjectByCode(ctx context.Context, code string) (Subject, e
 	var i Subject
 	err := row.Scan(
 		&i.ID,
-		&i.Code,
 		&i.Name,
+		&i.Code,
 		&i.DepartmentID,
 		&i.Year,
+		&i.Semester,
+		&i.Credits,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const listSubjects = `-- name: ListSubjects :many
-SELECT id, code, name, department_id, year, created_at FROM subjects
-ORDER BY department_id, year, name
+SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects
+ORDER BY department_id, year, semester, name
 LIMIT $1 OFFSET $2
 `
 
@@ -118,10 +130,12 @@ func (q *Queries) ListSubjects(ctx context.Context, arg ListSubjectsParams) ([]S
 		var i Subject
 		if err := rows.Scan(
 			&i.ID,
-			&i.Code,
 			&i.Name,
+			&i.Code,
 			&i.DepartmentID,
 			&i.Year,
+			&i.Semester,
+			&i.Credits,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -135,20 +149,20 @@ func (q *Queries) ListSubjects(ctx context.Context, arg ListSubjectsParams) ([]S
 }
 
 const listSubjectsByDepartment = `-- name: ListSubjectsByDepartment :many
-SELECT id, code, name, department_id, year, created_at FROM subjects
-WHERE department_id = $1
-ORDER BY year, name
+SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects
+WHERE department_id = $1::uuid
+ORDER BY year, semester, name
 LIMIT $2 OFFSET $3
 `
 
 type ListSubjectsByDepartmentParams struct {
-	DepartmentID int64 `json:"department_id"`
-	Limit        int32 `json:"limit"`
-	Offset       int32 `json:"offset"`
+	Column1 uuid.UUID `json:"column_1"`
+	Limit   int32     `json:"limit"`
+	Offset  int32     `json:"offset"`
 }
 
 func (q *Queries) ListSubjectsByDepartment(ctx context.Context, arg ListSubjectsByDepartmentParams) ([]Subject, error) {
-	rows, err := q.db.Query(ctx, listSubjectsByDepartment, arg.DepartmentID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listSubjectsByDepartment, arg.Column1, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -158,10 +172,12 @@ func (q *Queries) ListSubjectsByDepartment(ctx context.Context, arg ListSubjects
 		var i Subject
 		if err := rows.Scan(
 			&i.ID,
-			&i.Code,
 			&i.Name,
+			&i.Code,
 			&i.DepartmentID,
 			&i.Year,
+			&i.Semester,
+			&i.Credits,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -175,9 +191,9 @@ func (q *Queries) ListSubjectsByDepartment(ctx context.Context, arg ListSubjects
 }
 
 const listSubjectsByYear = `-- name: ListSubjectsByYear :many
-SELECT id, code, name, department_id, year, created_at FROM subjects
+SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects
 WHERE year = $1
-ORDER BY department_id, name
+ORDER BY department_id, semester, name
 LIMIT $2 OFFSET $3
 `
 
@@ -198,10 +214,12 @@ func (q *Queries) ListSubjectsByYear(ctx context.Context, arg ListSubjectsByYear
 		var i Subject
 		if err := rows.Scan(
 			&i.ID,
-			&i.Code,
 			&i.Name,
+			&i.Code,
 			&i.DepartmentID,
 			&i.Year,
+			&i.Semester,
+			&i.Credits,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -216,34 +234,40 @@ func (q *Queries) ListSubjectsByYear(ctx context.Context, arg ListSubjectsByYear
 
 const updateSubject = `-- name: UpdateSubject :one
 UPDATE subjects
-SET code = $2, name = $3, department_id = $4, year = $5
-WHERE id = $1
-RETURNING id, code, name, department_id, year, created_at
+SET name = $2, code = $3, department_id = $4::uuid, year = $5, semester = $6, credits = $7
+WHERE id = $1::uuid
+RETURNING id, name, code, department_id, year, semester, credits, created_at
 `
 
 type UpdateSubjectParams struct {
-	ID           int64  `json:"id"`
-	Code         string `json:"code"`
-	Name         string `json:"name"`
-	DepartmentID int64  `json:"department_id"`
-	Year         int32  `json:"year"`
+	Column1  uuid.UUID `json:"column_1"`
+	Name     string    `json:"name"`
+	Code     string    `json:"code"`
+	Column4  uuid.UUID `json:"column_4"`
+	Year     int32     `json:"year"`
+	Semester int32     `json:"semester"`
+	Credits  int32     `json:"credits"`
 }
 
 func (q *Queries) UpdateSubject(ctx context.Context, arg UpdateSubjectParams) (Subject, error) {
 	row := q.db.QueryRow(ctx, updateSubject,
-		arg.ID,
-		arg.Code,
+		arg.Column1,
 		arg.Name,
-		arg.DepartmentID,
+		arg.Code,
+		arg.Column4,
 		arg.Year,
+		arg.Semester,
+		arg.Credits,
 	)
 	var i Subject
 	err := row.Scan(
 		&i.ID,
-		&i.Code,
 		&i.Name,
+		&i.Code,
 		&i.DepartmentID,
 		&i.Year,
+		&i.Semester,
+		&i.Credits,
 		&i.CreatedAt,
 	)
 	return i, err

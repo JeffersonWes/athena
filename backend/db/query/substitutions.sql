@@ -11,7 +11,7 @@ ORDER BY substitution_date DESC, period_id
 LIMIT $1 OFFSET $2;
 
 -- name: GetActiveSubstitutionsBySectionAndDay :many
-SELECT s.*, p.period_number, p.venue, sub.name as subject_name, 
+SELECT s.*, p.period_number, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name
 FROM substitutions s
 JOIN periods p ON s.period_id = p.id
@@ -51,7 +51,7 @@ DELETE FROM substitutions WHERE id = $1;
 SELECT COUNT(*) FROM substitutions;
 
 -- name: GetActiveSubstitutionsToday :many
-SELECT s.*, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+SELECT s.*, p.period_number, p.section_id, p.day_order_id, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
        sec.name as section_name, dept.name as department_name
 FROM substitutions s
@@ -65,7 +65,7 @@ WHERE s.substitution_date = CURRENT_DATE
 ORDER BY p.period_number;
 
 -- name: GetMyActiveSubstitutionsAsTeacher :many
-SELECT s.*, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+SELECT s.*, p.period_number, p.section_id, p.day_order_id, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
        sec.name as section_name, dept.name as department_name
 FROM substitutions s
@@ -80,7 +80,7 @@ AND (s.absent_teacher_id = $1 OR s.substitute_teacher_id = $1)
 ORDER BY p.period_number;
 
 -- name: GetMyActiveSubstitutionsAsStudent :many
-SELECT s.*, p.period_number, p.venue, p.section_id, p.day_order_id, sub.name as subject_name, 
+SELECT s.*, p.period_number, p.section_id, p.day_order_id, sub.name as subject_name, 
        absent.full_name as absent_teacher_name, substitute.full_name as substitute_teacher_name,
        sec.name as section_name, dept.name as department_name
 FROM substitutions s

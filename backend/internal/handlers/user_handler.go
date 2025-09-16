@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -21,29 +22,31 @@ func NewUserHandler(repo *repository.Repository) *UserHandler {
 }
 
 type CreateUserRequest struct {
-	Email        string `json:"email"`
-	Password     string `json:"password"`
-	FullName     string `json:"full_name"`
-	Role         string `json:"role"`
-	DepartmentID *int64 `json:"department_id"`
-	SectionID    *int64 `json:"section_id"`
-	Year         *int32 `json:"year"`
+	Email        string  `json:"email"`
+	Password     string  `json:"password"`
+	FullName     string  `json:"full_name"`
+	Role         string  `json:"role"`
+	DepartmentID *string `json:"department_id"`
+	SectionID    *string `json:"section_id"`
+	Year         *int32  `json:"year"`
 }
 
 type UpdateUserRequest struct {
-	Email        string `json:"email"`
-	FullName     string `json:"full_name"`
-	Role         string `json:"role"`
-	DepartmentID *int64 `json:"department_id"`
-	SectionID    *int64 `json:"section_id"`
-	Year         *int32 `json:"year"`
+	Email        string  `json:"email"`
+	FullName     string  `json:"full_name"`
+	Role         string  `json:"role"`
+	DepartmentID *string `json:"department_id"`
+	SectionID    *string `json:"section_id"`
+	Year         *int32  `json:"year"`
 }
 
-func getInt64Value(val *int64) int64 {
-	if val != nil {
-		return *val
+func getUUIDValue(val *string) (uuid.UUID, bool) {
+	if val != nil && *val != "" {
+		if parsed, err := uuid.Parse(*val); err == nil {
+			return parsed, true
+		}
 	}
-	return 0
+	return uuid.Nil, false
 }
 
 func getInt32Value(val *int32) int32 {
@@ -68,13 +71,16 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	deptUUID, deptValid := getUUIDValue(req.DepartmentID)
+	sectUUID, sectValid := getUUIDValue(req.SectionID)
+
 	params := db.CreateUserParams{
 		Email:        req.Email,
 		PasswordHash: passwordHash,
 		FullName:     req.FullName,
 		Role:         req.Role,
-		DepartmentID: pgtype.Int8{Int64: getInt64Value(req.DepartmentID), Valid: req.DepartmentID != nil},
-		SectionID:    pgtype.Int8{Int64: getInt64Value(req.SectionID), Valid: req.SectionID != nil},
+		DepartmentID: pgtype.UUID{Bytes: deptUUID, Valid: deptValid},
+		SectionID:    pgtype.UUID{Bytes: sectUUID, Valid: sectValid},
 		Year:         pgtype.Int4{Int32: getInt32Value(req.Year), Valid: req.Year != nil},
 	}
 
@@ -94,9 +100,9 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 // GetUser retrieves a user by ID
 func (h *UserHandler) GetUser(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID: must be a valid UUID")
 		return
 	}
 
@@ -160,9 +166,9 @@ func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 // UpdateUser updates an existing user
 func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID: must be a valid UUID")
 		return
 	}
 
@@ -172,13 +178,16 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	deptUUID, deptValid := getUUIDValue(req.DepartmentID)
+	sectUUID, sectValid := getUUIDValue(req.SectionID)
+
 	params := db.UpdateUserParams{
 		ID:           id,
 		Email:        req.Email,
 		FullName:     req.FullName,
 		Role:         req.Role,
-		DepartmentID: pgtype.Int8{Int64: getInt64Value(req.DepartmentID), Valid: req.DepartmentID != nil},
-		SectionID:    pgtype.Int8{Int64: getInt64Value(req.SectionID), Valid: req.SectionID != nil},
+		DepartmentID: pgtype.UUID{Bytes: deptUUID, Valid: deptValid},
+		SectionID:    pgtype.UUID{Bytes: sectUUID, Valid: sectValid},
 		Year:         pgtype.Int4{Int32: getInt32Value(req.Year), Valid: req.Year != nil},
 	}
 
@@ -198,9 +207,9 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 // DeleteUser deletes a user (admin only)
 func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
-	id, err := auth.ParseIDFromURL(idStr)
+	id, err := uuid.Parse(idStr)
 	if err != nil {
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID: must be a valid UUID")
 		return
 	}
 
@@ -232,7 +241,7 @@ func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 func (h *UserHandler) DeleteMyAccount(w http.ResponseWriter, r *http.Request) {
 	// Get current user from context
 	userID, err := auth.GetUserIDFromContext(r.Context())
-	if err != nil || userID == 0 {
+	if err != nil || userID == uuid.Nil {
 		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}

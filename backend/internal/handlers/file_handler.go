@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -95,7 +94,7 @@ func (h *FileHandler) GenerateDownloadURL(w http.ResponseWriter, r *http.Request
 	}
 
 	// Authorization check - users should only access their own files
-	userIDStr := strconv.FormatInt(claims.UserID, 10)
+	userIDStr := claims.UserID.String()
 	if !strings.Contains(fileKey, "/"+userIDStr+"/") {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
@@ -185,7 +184,7 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 
 	// Authorization check - users should only delete their own files
 	// Check if the file belongs to the user by checking if userID is in the file path
-	userIDStr := strconv.FormatInt(claims.UserID, 10)
+	userIDStr := claims.UserID.String()
 	if !strings.Contains(fileKey, "/"+userIDStr+"/") {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return

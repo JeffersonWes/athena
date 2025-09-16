@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -11,11 +12,11 @@ func TestPasetoManager_GenerateAndValidateToken(t *testing.T) {
 	// Setup
 	manager := NewPasetoManager("test-secret-key", time.Hour, 24*time.Hour)
 	
-	userID := int64(123)
+	userID := uuid.New()
 	email := "test@example.com"
 	role := "student"
-	departmentID := int64(1)
-	sectionID := int64(2)
+	departmentID := uuid.New()
+	sectionID := uuid.New()
 
 	// Generate token
 	token, err := manager.GenerateToken(userID, email, role, &departmentID, &sectionID)
@@ -41,7 +42,7 @@ func TestPasetoManager_GenerateTokenWithoutOptionalFields(t *testing.T) {
 	// Setup
 	manager := NewPasetoManager("test-secret-key", time.Hour, 24*time.Hour)
 	
-	userID := int64(123)
+	userID := uuid.New()
 	email := "test@example.com"
 	role := "admin"
 
@@ -80,7 +81,8 @@ func TestPasetoManager_ValidateTokenWithDifferentKey(t *testing.T) {
 	manager2 := NewPasetoManager("secret-key-2", time.Hour, 24*time.Hour)
 	
 	// Generate token with first manager
-	token, err := manager1.GenerateToken(123, "test@example.com", "student", nil, nil)
+	testUserID := uuid.New()
+	token, err := manager1.GenerateToken(testUserID, "test@example.com", "student", nil, nil)
 	assert.NoError(t, err)
 	
 	// Try to validate with second manager (different key)
@@ -147,23 +149,20 @@ func TestPasetoManager_ExtractTokenFromHeader(t *testing.T) {
 }
 
 func TestParseIDFromURLPaseto(t *testing.T) {
+	validUUID := uuid.New()
+	validUUIDStr := validUUID.String()
+	
 	tests := []struct {
 		name        string
 		idStr       string
-		expected    int64
+		expected    uuid.UUID
 		expectError bool
 		expectedMsg string
 	}{
 		{
-			name:        "valid ID",
-			idStr:       "123",
-			expected:    123,
-			expectError: false,
-		},
-		{
-			name:        "valid large ID",
-			idStr:       "9223372036854775807",
-			expected:    9223372036854775807,
+			name:        "valid UUID",
+			idStr:       validUUIDStr,
+			expected:    validUUID,
 			expectError: false,
 		},
 		{
@@ -176,19 +175,19 @@ func TestParseIDFromURLPaseto(t *testing.T) {
 			name:        "invalid format - letters",
 			idStr:       "abc",
 			expectError: true,
-			expectedMsg: "invalid ID format",
+			expectedMsg: "invalid UUID format",
 		},
 		{
-			name:        "invalid format - negative",
-			idStr:       "-123",
+			name:        "invalid format - numbers",
+			idStr:       "123",
 			expectError: true,
-			expectedMsg: "invalid ID format",
+			expectedMsg: "invalid UUID format",
 		},
 		{
 			name:        "invalid format - float",
 			idStr:       "123.45",
 			expectError: true,
-			expectedMsg: "invalid ID format",
+			expectedMsg: "invalid UUID format",
 		},
 	}
 
@@ -198,7 +197,7 @@ func TestParseIDFromURLPaseto(t *testing.T) {
 			
 			if tt.expectError {
 				assert.Error(t, err)
-				assert.Zero(t, result)
+				assert.Equal(t, uuid.Nil, result)
 				assert.Contains(t, err.Error(), tt.expectedMsg)
 			} else {
 				assert.NoError(t, err)
@@ -213,7 +212,8 @@ func TestPasetoManager_TokenExpiration(t *testing.T) {
 	manager := NewPasetoManager("test-secret-key", time.Millisecond*100, time.Hour)
 	
 	// Generate token
-	token, err := manager.GenerateToken(123, "test@example.com", "student", nil, nil)
+	testUserID := uuid.New()
+	token, err := manager.GenerateToken(testUserID, "test@example.com", "student", nil, nil)
 	assert.NoError(t, err)
 	
 	// Wait for token to expire

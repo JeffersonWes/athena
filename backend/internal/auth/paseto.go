@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"aidanwoods.dev/go-paseto"
+	"github.com/google/uuid"
 )
 
 type PasetoManager struct {
@@ -18,12 +18,12 @@ type PasetoManager struct {
 }
 
 type PasetoClaims struct {
-	UserID       int64  `json:"user_id"`
-	Email        string `json:"email"`
-	Role         string `json:"role"`
-	DepartmentID *int64 `json:"department_id,omitempty"`
-	SectionID    *int64 `json:"section_id,omitempty"`
-	TokenType    string `json:"token_type"` // "access" or "refresh"
+	UserID       uuid.UUID  `json:"user_id"`
+	Email        string     `json:"email"`
+	Role         string     `json:"role"`
+	DepartmentID *uuid.UUID `json:"department_id,omitempty"`
+	SectionID    *uuid.UUID `json:"section_id,omitempty"`
+	TokenType    string     `json:"token_type"` // "access" or "refresh"
 }
 
 type TokenPair struct {
@@ -44,7 +44,7 @@ func NewPasetoManager(secretKey string, accessTokenDuration, refreshTokenDuratio
 }
 
 // GenerateTokenPair creates both access and refresh tokens
-func (p *PasetoManager) GenerateTokenPair(userID int64, email, role string, departmentID, sectionID *int64) (*TokenPair, error) {
+func (p *PasetoManager) GenerateTokenPair(userID uuid.UUID, email, role string, departmentID, sectionID *uuid.UUID) (*TokenPair, error) {
 	accessToken, err := p.generateToken(userID, email, role, departmentID, sectionID, "access", p.accessTokenDuration)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate access token: %w", err)
@@ -62,11 +62,11 @@ func (p *PasetoManager) GenerateTokenPair(userID int64, email, role string, depa
 }
 
 // GenerateToken creates a single token (for backward compatibility)
-func (p *PasetoManager) GenerateToken(userID int64, email, role string, departmentID, sectionID *int64) (string, error) {
+func (p *PasetoManager) GenerateToken(userID uuid.UUID, email, role string, departmentID, sectionID *uuid.UUID) (string, error) {
 	return p.generateToken(userID, email, role, departmentID, sectionID, "access", p.accessTokenDuration)
 }
 
-func (p *PasetoManager) generateToken(userID int64, email, role string, departmentID, sectionID *int64, tokenType string, duration time.Duration) (string, error) {
+func (p *PasetoManager) generateToken(userID uuid.UUID, email, role string, departmentID, sectionID *uuid.UUID, tokenType string, duration time.Duration) (string, error) {
 	token := paseto.NewToken()
 	
 	// Set standard claims
@@ -77,20 +77,20 @@ func (p *PasetoManager) generateToken(userID int64, email, role string, departme
 	token.SetIssuer("acadsync-backend")
 	token.SetAudience("acadsync-flutter")
 	
-	// Set custom claims using JSON approach since SetInt64 doesn't exist
+	// Set custom claims using JSON approach
 	claims := map[string]interface{}{
-		"user_id":    userID,
+		"user_id":    userID.String(),
 		"email":      email,
 		"role":       role,
 		"token_type": tokenType,
 	}
 	
 	if departmentID != nil {
-		claims["department_id"] = *departmentID
+		claims["department_id"] = departmentID.String()
 	}
 	
 	if sectionID != nil {
-		claims["section_id"] = *sectionID
+		claims["section_id"] = sectionID.String()
 	}
 	
 	// Convert claims to JSON and set as string
@@ -129,8 +129,12 @@ func (p *PasetoManager) ValidateToken(tokenString string) (*PasetoClaims, error)
 	claims := &PasetoClaims{}
 	
 	// Extract user_id
-	if userIDFloat, ok := claimsMap["user_id"].(float64); ok {
-		claims.UserID = int64(userIDFloat)
+	if userIDStr, ok := claimsMap["user_id"].(string); ok {
+		userID, err := uuid.Parse(userIDStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid user_id format: %w", err)
+		}
+		claims.UserID = userID
 	} else {
 		return nil, errors.New("missing or invalid user_id claim")
 	}
@@ -157,13 +161,19 @@ func (p *PasetoManager) ValidateToken(tokenString string) (*PasetoClaims, error)
 	}
 	
 	// Optional claims
-	if departmentIDFloat, ok := claimsMap["department_id"].(float64); ok {
-		departmentID := int64(departmentIDFloat)
+	if departmentIDStr, ok := claimsMap["department_id"].(string); ok {
+		departmentID, err := uuid.Parse(departmentIDStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid department_id format: %w", err)
+		}
 		claims.DepartmentID = &departmentID
 	}
 	
-	if sectionIDFloat, ok := claimsMap["section_id"].(float64); ok {
-		sectionID := int64(sectionIDFloat)
+	if sectionIDStr, ok := claimsMap["section_id"].(string); ok {
+		sectionID, err := uuid.Parse(sectionIDStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid section_id format: %w", err)
+		}
 		claims.SectionID = &sectionID
 	}
 	
@@ -198,15 +208,15 @@ func (p *PasetoManager) ExtractTokenFromHeader(authHeader string) (string, error
 	return parts[1], nil
 }
 
-// ParseIDFromURL extracts ID from URL parameter
-func ParseIDFromURLPaseto(idStr string) (int64, error) {
+// ParseIDFromURL extracts UUID from URL parameter
+func ParseIDFromURLPaseto(idStr string) (uuid.UUID, error) {
 	if idStr == "" {
-		return 0, errors.New("ID parameter is required")
+		return uuid.Nil, errors.New("ID parameter is required")
 	}
 	
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, errors.New("invalid ID format")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		return uuid.Nil, errors.New("invalid UUID format")
 	}
 	
 	return id, nil

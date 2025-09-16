@@ -46,7 +46,7 @@ RETURNING *;
 
 -- name: UpdateOnDutyRequest :one
 UPDATE on_duty_requests
-SET tutor_id = $2, hod_id = $3, document_url = $4, reason = $5, status = $6, start_date = $7, end_date = $8
+SET tutor_id = $2, hod_id = $3, document_url = $4, reason = $5, status = $6, start_date = $7, end_date = $8, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
 

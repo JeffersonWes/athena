@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -49,23 +51,23 @@ type RefreshTokenResponse struct {
 }
 
 type UserInfo struct {
-	ID           int64  `json:"id"`
-	Email        string `json:"email"`
-	FullName     string `json:"full_name"`
-	Role         string `json:"role"`
-	DepartmentID *int64 `json:"department_id,omitempty"`
-	SectionID    *int64 `json:"section_id,omitempty"`
-	Year         *int32 `json:"year,omitempty"`
+	ID           uuid.UUID  `json:"id"`
+	Email        string     `json:"email"`
+	FullName     string     `json:"full_name"`
+	Role         string     `json:"role"`
+	DepartmentID *uuid.UUID `json:"department_id,omitempty"`
+	SectionID    *uuid.UUID `json:"section_id,omitempty"`
+	Year         *int32     `json:"year,omitempty"`
 }
 
 type RegisterRequest struct {
-	Email        string `json:"email" validate:"required,email"`
-	Password     string `json:"password" validate:"required,min=6"`
-	FullName     string `json:"full_name" validate:"required"`
-	Role         string `json:"role" validate:"required,oneof=student teacher admin"`
-	DepartmentID *int64 `json:"department_id,omitempty"`
-	SectionID    *int64 `json:"section_id,omitempty"`
-	Year         *int32 `json:"year,omitempty"`
+	Email        string  `json:"email" validate:"required,email"`
+	Password     string  `json:"password" validate:"required,min=6"`
+	FullName     string  `json:"full_name" validate:"required"`
+	Role         string  `json:"role" validate:"required,oneof=student teacher admin"`
+	DepartmentID *string `json:"department_id,omitempty"`
+	SectionID    *string `json:"section_id,omitempty"`
+	Year         *int32  `json:"year,omitempty"`
 }
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -89,14 +91,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Generate tokens
-	var departmentID, sectionID *int64
+	var departmentID, sectionID *uuid.UUID
 	var year *int32
 
 	if user.DepartmentID.Valid {
-		departmentID = &user.DepartmentID.Int64
+		uuid, _ := uuid.FromBytes(user.DepartmentID.Bytes[:])
+		departmentID = &uuid
 	}
 	if user.SectionID.Valid {
-		sectionID = &user.SectionID.Int64
+		uuid, _ := uuid.FromBytes(user.SectionID.Bytes[:])
+		sectionID = &uuid
 	}
 	if user.Year.Valid {
 		year = &user.Year.Int32
@@ -182,17 +186,29 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		PasswordHash: hashedPassword,
 		FullName:     req.FullName,
 		Role:         req.Role,
-		DepartmentID: pgtype.Int8{Int64: 0, Valid: req.DepartmentID != nil},
-		SectionID:    pgtype.Int8{Int64: 0, Valid: req.SectionID != nil},
+		DepartmentID: pgtype.UUID{Valid: req.DepartmentID != nil},
+		SectionID:    pgtype.UUID{Valid: req.SectionID != nil},
 		Year:         pgtype.Int4{Int32: 0, Valid: req.Year != nil},
 	}
 
 	// Set actual values if pointers are not nil
 	if req.DepartmentID != nil {
-		params.DepartmentID.Int64 = *req.DepartmentID
+		departmentUUID, err := uuid.Parse(*req.DepartmentID)
+		if err != nil {
+			log.Printf("Register failed - Invalid department ID format: %s", *req.DepartmentID)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID: must be a valid UUID")
+			return
+		}
+		params.DepartmentID.Bytes = departmentUUID
 	}
 	if req.SectionID != nil {
-		params.SectionID.Int64 = *req.SectionID
+		sectionUUID, err := uuid.Parse(*req.SectionID)
+		if err != nil {
+			log.Printf("Register failed - Invalid section ID format: %s", *req.SectionID)
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
+			return
+		}
+		params.SectionID.Bytes = sectionUUID
 	}
 	if req.Year != nil {
 		params.Year.Int32 = *req.Year
@@ -205,14 +221,16 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Generate tokens
-	var departmentID, sectionID *int64
+	var departmentID, sectionID *uuid.UUID
 	var year *int32
 
 	if user.DepartmentID.Valid {
-		departmentID = &user.DepartmentID.Int64
+		uuid, _ := uuid.FromBytes(user.DepartmentID.Bytes[:])
+		departmentID = &uuid
 	}
 	if user.SectionID.Valid {
-		sectionID = &user.SectionID.Int64
+		uuid, _ := uuid.FromBytes(user.SectionID.Bytes[:])
+		sectionID = &uuid
 	}
 	if user.Year.Valid {
 		year = &user.Year.Int32
@@ -262,14 +280,16 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var departmentID, sectionID *int64
+	var departmentID, sectionID *uuid.UUID
 	var year *int32
 
 	if user.DepartmentID.Valid {
-		departmentID = &user.DepartmentID.Int64
+		uuid, _ := uuid.FromBytes(user.DepartmentID.Bytes[:])
+		departmentID = &uuid
 	}
 	if user.SectionID.Valid {
-		sectionID = &user.SectionID.Int64
+		uuid, _ := uuid.FromBytes(user.SectionID.Bytes[:])
+		sectionID = &uuid
 	}
 	if user.Year.Valid {
 		year = &user.Year.Int32
