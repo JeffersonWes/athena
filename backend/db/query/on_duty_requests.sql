@@ -1,6 +1,6 @@
 -- name: CreateOnDutyRequest :one
-INSERT INTO on_duty_requests (student_id, tutor_id, hod_id, document_url, reason, status) 
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+INSERT INTO on_duty_requests (student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date) 
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
 
 -- name: GetOnDutyRequest :one
 SELECT * FROM on_duty_requests WHERE id = $1 LIMIT 1;
@@ -46,7 +46,7 @@ RETURNING *;
 
 -- name: UpdateOnDutyRequest :one
 UPDATE on_duty_requests
-SET tutor_id = $2, hod_id = $3, document_url = $4, reason = $5, status = $6
+SET tutor_id = $2, hod_id = $3, document_url = $4, reason = $5, status = $6, start_date = $7, end_date = $8
 WHERE id = $1
 RETURNING *;
 

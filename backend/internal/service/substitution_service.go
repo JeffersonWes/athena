@@ -215,3 +215,57 @@ func (s *SubstitutionService) GetMyActiveSubstitutions(ctx context.Context, clai
 		return s.repo.GetQueries().GetMyActiveSubstitutionsAsTeacher(ctx, claims.UserID)
 	}
 }
+
+// DeleteSubstitution deletes a substitution with authorization checks
+func (s *SubstitutionService) DeleteSubstitution(ctx context.Context, substitutionID int64, userID int64, userRole string) error {
+	// Get the substitution to check authorization
+	substitution, err := s.repo.GetQueries().GetSubstitution(ctx, substitutionID)
+	if err != nil {
+		return fmt.Errorf("failed to get substitution: %w", err)
+	}
+
+	// Check authorization based on role
+	switch userRole {
+	case "teacher":
+		// Teachers can delete substitutions they are involved in (as absent or substitute teacher)
+		if substitution.AbsentTeacherID != userID && substitution.SubstituteTeacherID != userID {
+			return fmt.Errorf("unauthorized: teachers can only delete substitutions they are involved in")
+		}
+	case "admin":
+		// Admins can delete any substitution
+	default:
+		return fmt.Errorf("unauthorized: insufficient permissions")
+	}
+
+	// Delete the substitution
+	err = s.repo.GetQueries().DeleteSubstitution(ctx, substitutionID)
+	if err != nil {
+		return fmt.Errorf("failed to delete substitution: %w", err)
+	}
+
+	return nil
+}
+
+// UpdateSubstitution updates a substitution with authorization checks
+func (s *SubstitutionService) UpdateSubstitution(ctx context.Context, params db.UpdateSubstitutionParams, userID int64, userRole string) (db.Substitution, error) {
+	// Get the substitution to check authorization
+	substitution, err := s.repo.GetQueries().GetSubstitution(ctx, params.ID)
+	if err != nil {
+		return db.Substitution{}, fmt.Errorf("failed to get substitution: %w", err)
+	}
+
+	// Check authorization based on role
+	switch userRole {
+	case "teacher":
+		// Teachers can only update substitutions they are involved in
+		if substitution.AbsentTeacherID != userID && substitution.SubstituteTeacherID != userID {
+			return db.Substitution{}, fmt.Errorf("unauthorized: teachers can only update substitutions they are involved in")
+		}
+	case "admin":
+		// Admins can update any substitution
+	default:
+		return db.Substitution{}, fmt.Errorf("unauthorized: insufficient permissions")
+	}
+
+	return s.repo.GetQueries().UpdateSubstitution(ctx, params)
+}

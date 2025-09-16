@@ -696,7 +696,9 @@ Body:
   "tutor_id": {{teacher_id}},
   "hod_id": {{teacher_id}},
   "document_url": "{{file_key}}",
-  "reason": "Medical appointment - urgent consultation required"
+  "reason": "Medical appointment - urgent consultation required",
+  "start_date": "2024-01-15",
+  "end_date": "2024-01-17"
 }
 ```
 
@@ -924,6 +926,236 @@ if (pm.response.code === 200) {
 }
 ```
 
+---
+
+### Step 27: Testing Update APIs
+
+#### Step 27.1: Update User Information
+**PUT** `{{base_url}}/api/v1/users/{{student_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "student.updated@acadsync.com",
+  "full_name": "John Doe Updated",
+  "role": "student",
+  "department_id": {{department_id}},
+  "section_id": {{section_id}},
+  "year": 2
+}
+```
+
+#### Step 27.2: Update Department
+**PUT** `{{base_url}}/api/v1/departments/{{department_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "name": "Computer Science & Engineering"
+}
+```
+
+#### Step 27.3: Update Subject
+**PUT** `{{base_url}}/api/v1/subjects/{{subject_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "code": "CS101",
+  "name": "Advanced Computer Science",
+  "department_id": {{department_id}},
+  "year": 1
+}
+```
+
+#### Step 27.4: Update Leave Request
+**PUT** `{{base_url}}/api/v1/leave-requests/{{leave_request_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "tutor_id": {{teacher_id}},
+  "parent_contact": "9876543210",
+  "reason": "Updated medical leave reason",
+  "document_url": "{{file_key}}",
+  "status": "pending",
+  "start_date": "2024-01-20",
+  "end_date": "2024-01-22"
+}
+```
+
+#### Step 27.5: Update On-Duty Request
+**PUT** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "tutor_id": {{teacher_id}},
+  "hod_id": {{teacher_id}},
+  "reason": "Updated emergency medical consultation",
+  "start_date": "2024-01-15",
+  "end_date": "2024-01-17"
+}
+```
+
+#### Step 27.6: Update Substitution
+**PUT** `{{base_url}}/api/v1/substitutions/{{substitution_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "period_id": {{period_id}},
+  "absent_teacher_id": {{teacher_id}},
+  "substitute_teacher_id": {{teacher_id}},
+  "substitution_date": "2024-01-16"
+}
+```
+
+---
+
+### Step 28: Testing Delete APIs
+
+#### Step 28.1: Delete Leave Request
+**DELETE** `{{base_url}}/api/v1/leave-requests/{{leave_request_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+Expected: 200 OK with success message
+
+#### Step 28.2: Delete On-Duty Request
+**DELETE** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+Expected: 200 OK with success message
+
+#### Step 28.3: Delete Substitution
+**DELETE** `{{base_url}}/api/v1/substitutions/{{substitution_id}}`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+```
+
+Expected: 200 OK with success message
+
+#### Step 28.4: Delete Own Account (Self-Delete)
+**DELETE** `{{base_url}}/api/v1/account`
+
+Headers:
+```
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "password": "student123"
+}
+```
+
+Expected: 200 OK with success message
+
+#### Step 28.5: Delete User (Admin Only)
+**DELETE** `{{base_url}}/api/v1/users/{{user_id}}`
+
+Headers:
+```
+Authorization: Bearer {{admin_token}}
+```
+
+Expected: 200 OK with success message
+
+#### Step 28.6: Delete Department (Admin Only)
+**DELETE** `{{base_url}}/api/v1/departments/{{department_id}}`
+
+Headers:
+```
+Authorization: Bearer {{admin_token}}
+```
+
+Expected: 200 OK with success message
+
+#### Step 28.7: Delete Subject (Admin Only)
+**DELETE** `{{base_url}}/api/v1/subjects/{{subject_id}}`
+
+Headers:
+```
+Authorization: Bearer {{admin_token}}
+```
+
+Expected: 200 OK with success message
+
+---
+
+### Step 29: Authorization Testing for Update/Delete APIs
+
+#### Step 29.1: Student Authorization Tests
+Test that students can only update/delete their own requests:
+
+1. **Valid**: Student updates their own leave request
+2. **Invalid**: Student tries to update another student's leave request (should get 403 Forbidden)
+3. **Invalid**: Student tries to delete admin-only resources (should get 403 Forbidden)
+
+#### Step 29.2: Teacher Authorization Tests
+Test that teachers can update/delete requests they're assigned to:
+
+1. **Valid**: Teacher updates leave request they're assigned as tutor
+2. **Valid**: Teacher updates substitution they're involved in
+3. **Invalid**: Teacher tries to update unassigned requests (should get 403 Forbidden)
+
+#### Step 29.3: Admin Authorization Tests
+Test that admins can update/delete any resource:
+
+1. **Valid**: Admin updates any user, department, subject
+2. **Valid**: Admin deletes any request or resource
+3. **Valid**: Admin performs all CRUD operations
+
+---
+
 ## 📊 Testing Summary
 
 After completing all steps, you should have tested:
@@ -936,6 +1168,11 @@ After completing all steps, you should have tested:
 - ✅ Period Management
 - ✅ Substitution Workflow
 - ✅ On-Duty Request Workflow
+- ✅ Leave Request Workflow
+- ✅ **Update APIs for all entities**
+- ✅ **Delete APIs for all entities**
+- ✅ **Self-delete account functionality**
+- ✅ **Role-based authorization for updates/deletes**
 - ✅ **Google Cloud Storage File Upload/Download System**
 - ✅ WebSocket Real-time Communication
 - ✅ Rate Limiting

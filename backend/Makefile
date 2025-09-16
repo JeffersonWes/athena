@@ -14,6 +14,9 @@ migrateup:
 migratedown:
 	migrate -path db/migration -database "postgresql://root:secret@localhost:5432/acadsync?sslmode=disable" -verbose down
 
+sqlc:
+	sqlc generate
+
 # Development commands
 dev:
 	go run cmd/server/main.go

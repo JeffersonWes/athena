@@ -92,6 +92,7 @@ func main() {
 	wsService := service.NewWebSocketService(natsConn)
 	substitutionService := service.NewSubstitutionService(repo, natsConn)
 	onDutyService := service.NewOnDutyService(repo)
+	leaveRequestService := service.NewLeaveRequestService(repo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandlerWithPaseto(repo, pasetoManager)
@@ -103,11 +104,12 @@ func main() {
 	periodHandler := handlers.NewPeriodHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
+	leaveRequestHandler := handlers.NewLeaveRequestHandler(leaveRequestService)
 	fileHandler := handlers.NewFileHandler(fileService)
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, leaveRequestHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -149,6 +151,7 @@ func setupRouter(
 	periodHandler *handlers.PeriodHandler,
 	substitutionHandler *handlers.SubstitutionHandler,
 	onDutyHandler *handlers.OnDutyHandler,
+	leaveRequestHandler *handlers.LeaveRequestHandler,
 	fileHandler *handlers.FileHandler,
 	wsHandler *handlers.WebSocketHandler,
 	pasetoManager *auth.PasetoManager,
@@ -197,6 +200,9 @@ func setupRouter(
 				r.Put("/{id}", userHandler.UpdateUser)
 				r.Delete("/{id}", userHandler.DeleteUser)
 			})
+
+			// Self-delete account route (any authenticated user)
+			r.Delete("/account", userHandler.DeleteMyAccount)
 
 			// Department routes
 			r.Route("/departments", func(r chi.Router) {
@@ -252,6 +258,8 @@ func setupRouter(
 				r.Get("/active/{section_id}/{day_order_id}", substitutionHandler.GetActiveSubstitutions)
 				r.Get("/active/today", substitutionHandler.GetActiveSubstitutionsToday)
 				r.Get("/active/my", substitutionHandler.GetMyActiveSubstitutions)
+				r.With(custommiddleware.RequireTeacher()).Put("/{id}", substitutionHandler.UpdateSubstitution)
+				r.With(custommiddleware.RequireTeacher()).Delete("/{id}", substitutionHandler.DeleteSubstitution)
 			})
 
 			// On-duty request routes
@@ -270,6 +278,30 @@ func setupRouter(
 				r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/tutor", onDutyHandler.ApproveByTutor)
 				r.With(custommiddleware.RequireTeacher()).Put("/{id}/approve/hod", onDutyHandler.ApproveByHOD)
 				r.With(custommiddleware.RequireTeacher()).Put("/{id}/reject", onDutyHandler.RejectRequest)
+				
+				// Update on-duty requests
+				r.Put("/{id}", onDutyHandler.UpdateOnDutyRequest)
+				
+				// Delete on-duty requests (students can delete their own, teachers/admins can delete assigned ones)
+				r.Delete("/{id}", onDutyHandler.DeleteOnDutyRequest)
+			})
+
+			// Leave request routes
+			r.Route("/leave-requests", func(r chi.Router) {
+				// List leave requests (all authenticated users)
+				r.Get("/", leaveRequestHandler.ListLeaveRequests)
+
+				// Students can create leave requests
+				r.Post("/", leaveRequestHandler.CreateLeaveRequest)
+
+				// Teachers can update status
+				r.With(custommiddleware.RequireTeacher()).Put("/{id}/status", leaveRequestHandler.UpdateLeaveRequestStatus)
+				
+				// Update leave requests
+				r.Put("/{id}", leaveRequestHandler.UpdateLeaveRequest)
+				
+				// Delete leave requests (students can delete their own, teachers/admins can delete assigned ones)
+				r.Delete("/{id}", leaveRequestHandler.DeleteLeaveRequest)
 			})
 
 			// File upload routes

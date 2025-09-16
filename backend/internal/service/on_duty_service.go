@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/repository"
 )
@@ -142,4 +144,82 @@ func (s *OnDutyService) ListOnDutyRequestsByStudent(ctx context.Context, student
 		Offset:    offset,
 	}
 	return s.repo.GetQueries().ListOnDutyRequestsByStudent(ctx, params)
+}
+
+// DeleteOnDutyRequest deletes an on-duty request with authorization checks
+func (s *OnDutyService) DeleteOnDutyRequest(ctx context.Context, requestID int64, userID int64, userRole string) error {
+	// Get the request to check authorization
+	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
+	if err != nil {
+		return fmt.Errorf("failed to get request: %w", err)
+	}
+
+	// Check authorization based on role
+	switch userRole {
+	case "student":
+		// Students can only delete their own requests
+		if request.StudentID != userID {
+			return fmt.Errorf("unauthorized: students can only delete their own requests")
+		}
+	case "teacher":
+		// Teachers can delete requests they are assigned to (as tutor or HOD)
+		if request.TutorID != userID && request.HodID != userID {
+			return fmt.Errorf("unauthorized: teachers can only delete requests they are assigned to")
+		}
+	case "admin":
+		// Admins can delete any request
+	default:
+		return fmt.Errorf("unauthorized: insufficient permissions")
+	}
+
+	// Delete the request
+	err = s.repo.GetQueries().DeleteOnDutyRequest(ctx, requestID)
+	if err != nil {
+		return fmt.Errorf("failed to delete on-duty request: %w", err)
+	}
+
+	return nil
+}
+
+// UpdateOnDutyRequest updates an on-duty request with authorization checks
+func (s *OnDutyService) UpdateOnDutyRequest(ctx context.Context, requestID int64, tutorID int64, hodID int64, reason string, startDate time.Time, endDate time.Time, userID int64, userRole string) (db.OnDutyRequest, error) {
+	// Get the request to check authorization
+	request, err := s.repo.GetQueries().GetOnDutyRequest(ctx, requestID)
+	if err != nil {
+		return db.OnDutyRequest{}, fmt.Errorf("failed to get request: %w", err)
+	}
+
+	// Check authorization based on role
+	switch userRole {
+	case "student":
+		// Students can only update their own requests and only if status is pending
+		if request.StudentID != userID {
+			return db.OnDutyRequest{}, fmt.Errorf("unauthorized: students can only update their own requests")
+		}
+		if request.Status.String != "pending" {
+			return db.OnDutyRequest{}, fmt.Errorf("cannot update request that is not in pending status")
+		}
+	case "teacher":
+		// Teachers can update requests they are assigned to (as tutor or HOD)
+		if request.TutorID != userID && request.HodID != userID {
+			return db.OnDutyRequest{}, fmt.Errorf("unauthorized: teachers can only update requests they are assigned to")
+		}
+	case "admin":
+		// Admins can update any request
+	default:
+		return db.OnDutyRequest{}, fmt.Errorf("unauthorized: insufficient permissions")
+	}
+
+	params := db.UpdateOnDutyRequestParams{
+		ID:          requestID,
+		TutorID:     tutorID,
+		HodID:       hodID,
+		DocumentUrl: request.DocumentUrl, // Keep existing document URL
+		Reason:      pgtype.Text{String: reason, Valid: true},
+		Status:      request.Status, // Keep existing status
+		StartDate:   pgtype.Date{Time: startDate, Valid: true},
+		EndDate:     pgtype.Date{Time: endDate, Valid: true},
+	}
+
+	return s.repo.GetQueries().UpdateOnDutyRequest(ctx, params)
 }

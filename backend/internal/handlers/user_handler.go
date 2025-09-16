@@ -195,12 +195,25 @@ func (h *UserHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(user)
 }
 
-// DeleteUser deletes a user
+// DeleteUser deletes a user (admin only)
 func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := auth.ParseIDFromURL(idStr)
 	if err != nil {
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID")
+		return
+	}
+
+	// Get current user role from context
+	userRole, err := auth.GetUserRoleFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	// Only admins can delete other users
+	if userRole != "admin" {
+		auth.WriteErrorResponse(w, http.StatusForbidden, "Only admins can delete users")
 		return
 	}
 
@@ -213,4 +226,53 @@ func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "User deleted successfully"})
+}
+
+// DeleteMyAccount allows a logged-in user to delete their own account
+func (h *UserHandler) DeleteMyAccount(w http.ResponseWriter, r *http.Request) {
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil || userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Optional: Require password confirmation for security
+	var req struct {
+		Password string `json:"password"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if req.Password == "" {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Password confirmation required")
+		return
+	}
+
+	// Get user to verify password
+	user, err := h.repo.GetQueries().GetUser(r.Context(), userID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusNotFound, "User not found")
+		return
+	}
+
+	// Verify password
+	if err := auth.CheckPassword(user.PasswordHash, req.Password); err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "Invalid password")
+		return
+	}
+
+	// Delete the user's own account
+	err = h.repo.GetQueries().DeleteUser(r.Context(), userID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to delete account")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Account deleted successfully"})
 }

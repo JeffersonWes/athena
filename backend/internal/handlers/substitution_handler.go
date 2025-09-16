@@ -122,3 +122,104 @@ func (h *SubstitutionHandler) GetMyActiveSubstitutions(w http.ResponseWriter, r 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(substitutions)
 }
+
+// DeleteSubstitution deletes a substitution
+func (h *SubstitutionHandler) DeleteSubstitution(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid substitution ID", http.StatusBadRequest)
+		return
+	}
+
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil || userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Get user role from context
+	userRole, err := auth.GetUserRoleFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	// Delete the substitution
+	err = h.service.DeleteSubstitution(r.Context(), id, userID, userRole)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Substitution deleted successfully"})
+}
+
+// UpdateSubstitution updates a substitution
+func (h *SubstitutionHandler) UpdateSubstitution(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid substitution ID", http.StatusBadRequest)
+		return
+	}
+
+	var req struct {
+		PeriodID            int64  `json:"period_id"`
+		AbsentTeacherID     int64  `json:"absent_teacher_id"`
+		SubstituteTeacherID int64  `json:"substitute_teacher_id"`
+		SubstitutionDate    string `json:"substitution_date"` // YYYY-MM-DD format
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	if req.PeriodID == 0 || req.AbsentTeacherID == 0 || req.SubstituteTeacherID == 0 || req.SubstitutionDate == "" {
+		http.Error(w, "Missing required fields", http.StatusBadRequest)
+		return
+	}
+
+	// Parse date
+	date, err := time.Parse("2006-01-02", req.SubstitutionDate)
+	if err != nil {
+		http.Error(w, "Invalid date format, use YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil || userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Get user role from context
+	userRole, err := auth.GetUserRoleFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	params := db.UpdateSubstitutionParams{
+		ID:                  id,
+		PeriodID:            req.PeriodID,
+		AbsentTeacherID:     req.AbsentTeacherID,
+		SubstituteTeacherID: req.SubstituteTeacherID,
+		SubstitutionDate:    pgtype.Date{Time: date, Valid: true},
+	}
+
+	substitution, err := h.service.UpdateSubstitution(r.Context(), params, userID, userRole)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(substitution)
+}

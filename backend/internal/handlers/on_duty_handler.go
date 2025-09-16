@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,9 +23,11 @@ func NewOnDutyHandler(service *service.OnDutyService) *OnDutyHandler {
 
 func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		TutorID int64  `json:"tutor_id"`
-		HodID   int64  `json:"hod_id"`
-		Reason  string `json:"reason"`
+		TutorID   int64  `json:"tutor_id"`
+		HodID     int64  `json:"hod_id"`
+		Reason    string `json:"reason"`
+		StartDate string `json:"start_date"` // YYYY-MM-DD format
+		EndDate   string `json:"end_date"`   // YYYY-MM-DD format
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -32,8 +35,27 @@ func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if req.TutorID == 0 || req.HodID == 0 || req.Reason == "" {
+	if req.TutorID == 0 || req.HodID == 0 || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
 		http.Error(w, "Missing required fields", http.StatusBadRequest)
+		return
+	}
+
+	// Parse dates
+	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	if err != nil {
+		http.Error(w, "Invalid start date format, use YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	endDate, err := time.Parse("2006-01-02", req.EndDate)
+	if err != nil {
+		http.Error(w, "Invalid end date format, use YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	// Validate date range
+	if endDate.Before(startDate) {
+		http.Error(w, "End date cannot be before start date", http.StatusBadRequest)
 		return
 	}
 
@@ -55,6 +77,8 @@ func (h *OnDutyHandler) CreateOnDutyRequest(w http.ResponseWriter, r *http.Reque
 		DocumentUrl: pgtype.Text{String: "", Valid: false},
 		Reason:      pgtype.Text{String: req.Reason, Valid: true},
 		Status:      pgtype.Text{String: "pending", Valid: true},
+		StartDate:   pgtype.Date{Time: startDate, Valid: true},
+		EndDate:     pgtype.Date{Time: endDate, Valid: true},
 	}
 
 	onDutyRequest, err := h.service.CreateOnDutyRequestWithValidation(r.Context(), params)
@@ -222,4 +246,111 @@ func (h *OnDutyHandler) ListOnDutyRequests(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(requests)
+}
+
+// DeleteOnDutyRequest deletes an on-duty request
+func (h *OnDutyHandler) DeleteOnDutyRequest(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		return
+	}
+
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil || userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Get user role from context
+	userRole, err := auth.GetUserRoleFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	// Check if user has permission to delete this request
+	err = h.service.DeleteOnDutyRequest(r.Context(), id, userID, userRole)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "On-duty request deleted successfully"})
+}
+
+// UpdateOnDutyRequest updates an on-duty request
+func (h *OnDutyHandler) UpdateOnDutyRequest(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid request ID", http.StatusBadRequest)
+		return
+	}
+
+	var req struct {
+		TutorID   int64  `json:"tutor_id"`
+		HodID     int64  `json:"hod_id"`
+		Reason    string `json:"reason"`
+		StartDate string `json:"start_date"` // YYYY-MM-DD format
+		EndDate   string `json:"end_date"`   // YYYY-MM-DD format
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	if req.TutorID == 0 || req.HodID == 0 || req.Reason == "" || req.StartDate == "" || req.EndDate == "" {
+		http.Error(w, "Missing required fields", http.StatusBadRequest)
+		return
+	}
+
+	// Parse dates
+	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	if err != nil {
+		http.Error(w, "Invalid start date format, use YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	endDate, err := time.Parse("2006-01-02", req.EndDate)
+	if err != nil {
+		http.Error(w, "Invalid end date format, use YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	// Validate date range
+	if endDate.Before(startDate) {
+		http.Error(w, "End date cannot be before start date", http.StatusBadRequest)
+		return
+	}
+
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil || userID == 0 {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Get user role from context
+	userRole, err := auth.GetUserRoleFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User role not found")
+		return
+	}
+
+	// Update the request
+	onDutyRequest, err := h.service.UpdateOnDutyRequest(r.Context(), id, req.TutorID, req.HodID, req.Reason, startDate, endDate, userID, userRole)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(onDutyRequest)
 }
