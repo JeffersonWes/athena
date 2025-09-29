@@ -1748,6 +1748,118 @@ Future<void> rejectSubstitution(String substitutionId, String reason) async {
 
 ---
 
+### 11.6 Get My Requests (Unified)
+
+**GET** `/api/v1/requests/my`
+
+**Authentication**: Required
+
+**Query Parameters** (All Optional):
+- `type` (string): Filter by type - "on_duty" or "leave" (empty = all types)
+- `status` (string): Filter by status - "pending", "approved", or "rejected" (empty = all statuses)
+- `limit` (integer): Results per page (default: 50, max: 100)
+- `offset` (integer): Pagination offset (default: 0)
+
+**Response** (200 OK):
+```json
+{
+  "requests": [
+    {
+      "id": "uuid",
+      "type": "on_duty",
+      "student_id": "uuid",
+      "tutor_id": "uuid",
+      "hod_id": "uuid",
+      "reason": "College fest participation",
+      "status": "pending",
+      "start_date": "2024-01-20",
+      "end_date": "2024-01-22",
+      "created_at": "2024-01-20T09:00:00Z",
+      "updated_at": "2024-01-20T09:00:00Z"
+    },
+    {
+      "id": "uuid",
+      "type": "leave",
+      "student_id": "uuid",
+      "tutor_id": "uuid",
+      "parent_contact": "+1234567890",
+      "reason": "Medical appointment",
+      "status": "approved",
+      "start_date": "2024-01-15",
+      "end_date": "2024-01-16",
+      "document_url": "https://...",
+      "created_at": "2024-01-15T08:00:00Z",
+      "updated_at": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "total": 2,
+  "filters": {
+    "type": "",
+    "status": ""
+  }
+}
+```
+
+**Features**:
+- Combines both on-duty and leave requests in one response
+- Sorted by created_at (most recent first)
+- Role-based filtering (students see only their own, teachers/admins see all)
+- Optional filtering by type and status
+- Perfect for "My Requests" screen in Flutter app
+
+**Flutter Example**:
+```dart
+Future<List<UnifiedRequest>> getMyRequests({
+  String? type,
+  String? status,
+  int limit = 50,
+}) async {
+  final queryParams = <String, String>{
+    'limit': limit.toString(),
+  };
+  
+  if (type != null) queryParams['type'] = type;
+  if (status != null) queryParams['status'] = status;
+  
+  final uri = Uri.parse('$baseUrl/api/v1/requests/my')
+      .replace(queryParameters: queryParams);
+  
+  final response = await http.get(
+    uri,
+    headers: {'Authorization': 'Bearer $accessToken'},
+  );
+  
+  if (response.statusCode == 200) {
+    final data = json.decode(response.body);
+    final List<dynamic> requests = data['requests'];
+    return requests.map((json) => UnifiedRequest.fromJson(json)).toList();
+  }
+  
+  throw ApiException.fromResponse(response);
+}
+
+// Usage examples:
+// Get all requests
+final allRequests = await getMyRequests();
+
+// Get only on-duty requests
+final onDutyRequests = await getMyRequests(type: 'on_duty');
+
+// Get only pending leave requests
+final pendingLeave = await getMyRequests(type: 'leave', status: 'pending');
+
+// Get all approved requests
+final approvedRequests = await getMyRequests(status: 'approved');
+```
+
+**Use Cases**:
+- Display unified "My Requests" screen
+- Filter by request type (dropdown: All Types, On-duty, Leave)
+- Filter by status (dropdown: All Statuses, Pending, Approved, Rejected)
+- Show combined timeline of all student requests
+
+---
+
 ## 1️⃣2️⃣ File Management
 
 ### 12.1 Generate Upload URL

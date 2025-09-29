@@ -159,6 +159,20 @@
 
 ---
 
+## 📋 Unified Requests
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| GET | `/api/v1/requests/my?type={type}&status={status}` | ⚡ | Get all requests (on-duty + leave) with filters |
+
+**Query Parameters**:
+- `type`: Optional - Filter by "on_duty" or "leave" (empty = all types)
+- `status`: Optional - Filter by "pending", "approved", or "rejected" (empty = all statuses)
+- `limit`: Optional - Results per page (default: 50)
+- `offset`: Optional - Pagination offset (default: 0)
+
+---
+
 ## 📁 File Management
 
 | Method | Endpoint | Auth | Description |

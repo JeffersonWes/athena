@@ -105,11 +105,12 @@ func main() {
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
 	leaveRequestHandler := handlers.NewLeaveRequestHandler(leaveRequestService)
+	requestHandler := handlers.NewRequestHandler(onDutyService, leaveRequestService)
 	fileHandler := handlers.NewFileHandler(fileService)
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, leaveRequestHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, leaveRequestHandler, requestHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
 
 	// Server configuration
 	srv := &http.Server{
@@ -152,6 +153,7 @@ func setupRouter(
 	substitutionHandler *handlers.SubstitutionHandler,
 	onDutyHandler *handlers.OnDutyHandler,
 	leaveRequestHandler *handlers.LeaveRequestHandler,
+	requestHandler *handlers.RequestHandler,
 	fileHandler *handlers.FileHandler,
 	wsHandler *handlers.WebSocketHandler,
 	pasetoManager *auth.PasetoManager,
@@ -321,6 +323,13 @@ func setupRouter(
 				
 				// Delete leave requests (students can delete their own, teachers/admins can delete assigned ones)
 				r.Delete("/{id}", leaveRequestHandler.DeleteLeaveRequest)
+			})
+
+			// Unified requests endpoint (combines on-duty + leave)
+			r.Route("/requests", func(r chi.Router) {
+				// Get all requests for current user with optional filters
+				// Query params: type (on_duty|leave), status (pending|approved|rejected)
+				r.Get("/my", requestHandler.GetMyRequests)
 			})
 
 			// File upload routes
