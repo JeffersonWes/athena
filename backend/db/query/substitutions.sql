@@ -106,3 +106,32 @@ AND s.is_deleted = false AND p.is_deleted = false AND sub.is_deleted = false
 AND absent.is_deleted = false AND substitute.is_deleted = false
 AND sec.is_deleted = false AND dept.is_deleted = false
 ORDER BY p.period_number;
+
+-- name: ApproveSubstitution :one
+UPDATE substitutions
+SET status = 'approved',
+    approved_by = $2,
+    status_updated_at = NOW(),
+    updated_at = NOW()
+WHERE id = $1 AND is_deleted = false
+RETURNING *;
+
+-- name: RejectSubstitution :one
+UPDATE substitutions
+SET status = 'rejected',
+    rejected_by = $2,
+    rejection_reason = $3,
+    status_updated_at = NOW(),
+    updated_at = NOW()
+WHERE id = $1 AND is_deleted = false
+RETURNING *;
+
+-- name: GetSubstitutionsByStatus :many
+SELECT * FROM substitutions
+WHERE status = $1 AND is_deleted = false
+ORDER BY substitution_date DESC, created_at DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CountSubstitutionsByStatus :one
+SELECT COUNT(*) FROM substitutions
+WHERE status = $1 AND is_deleted = false;

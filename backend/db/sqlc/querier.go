@@ -12,22 +12,27 @@ import (
 )
 
 type Querier interface {
+	ApproveSubstitution(ctx context.Context, arg ApproveSubstitutionParams) (Substitution, error)
 	CheckDailyOnDutyLimit(ctx context.Context, studentID uuid.UUID) (int64, error)
 	ClearPasswordResetToken(ctx context.Context, id uuid.UUID) error
 	CountDayOrders(ctx context.Context) (int64, error)
 	CountDepartments(ctx context.Context) (int64, error)
 	CountFacultySubjects(ctx context.Context) (int64, error)
+	CountFileSharesByOwner(ctx context.Context, ownerID uuid.UUID) (int64, error)
+	CountFileSharesWithUser(ctx context.Context, sharedWithID uuid.UUID) (int64, error)
 	CountLeaveRequests(ctx context.Context) (int64, error)
 	CountOnDutyRequests(ctx context.Context) (int64, error)
 	CountPeriods(ctx context.Context) (int64, error)
 	CountSections(ctx context.Context) (int64, error)
 	CountSubjects(ctx context.Context) (int64, error)
 	CountSubstitutions(ctx context.Context) (int64, error)
+	CountSubstitutionsByStatus(ctx context.Context, status pgtype.Text) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CountUsersByRole(ctx context.Context, role string) (int64, error)
 	CreateDayOrder(ctx context.Context, name string) (DayOrder, error)
 	CreateDepartment(ctx context.Context, name string) (Department, error)
 	CreateFacultySubject(ctx context.Context, arg CreateFacultySubjectParams) (FacultySubject, error)
+	CreateFileShare(ctx context.Context, arg CreateFileShareParams) (FileShare, error)
 	CreateLeaveRequest(ctx context.Context, arg CreateLeaveRequestParams) (LeaveRequest, error)
 	CreateOnDutyRequest(ctx context.Context, arg CreateOnDutyRequestParams) (OnDutyRequest, error)
 	CreatePeriod(ctx context.Context, arg CreatePeriodParams) (Period, error)
@@ -38,6 +43,8 @@ type Querier interface {
 	DeleteDayOrder(ctx context.Context, id uuid.UUID) error
 	DeleteDepartment(ctx context.Context, dollar_1 uuid.UUID) error
 	DeleteFacultySubject(ctx context.Context, dollar_1 uuid.UUID) error
+	DeleteFileShare(ctx context.Context, id uuid.UUID) error
+	DeleteFileShareByKey(ctx context.Context, arg DeleteFileShareByKeyParams) error
 	DeleteLeaveRequest(ctx context.Context, id uuid.UUID) error
 	DeleteOnDutyRequest(ctx context.Context, id uuid.UUID) error
 	DeletePeriod(ctx context.Context, id uuid.UUID) error
@@ -52,6 +59,8 @@ type Querier interface {
 	GetDepartment(ctx context.Context, dollar_1 uuid.UUID) (Department, error)
 	GetDepartmentByName(ctx context.Context, name string) (Department, error)
 	GetFacultySubject(ctx context.Context, dollar_1 uuid.UUID) (FacultySubject, error)
+	GetFileShare(ctx context.Context, id uuid.UUID) (FileShare, error)
+	GetFileShareByKey(ctx context.Context, arg GetFileShareByKeyParams) (FileShare, error)
 	GetLeaveRequest(ctx context.Context, id uuid.UUID) (LeaveRequest, error)
 	GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID uuid.UUID) ([]GetMyActiveSubstitutionsAsStudentRow, error)
 	GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID uuid.UUID) ([]GetMyActiveSubstitutionsAsTeacherRow, error)
@@ -64,6 +73,7 @@ type Querier interface {
 	GetSubjectByCode(ctx context.Context, code string) (Subject, error)
 	GetSubstitution(ctx context.Context, id uuid.UUID) (Substitution, error)
 	GetSubstitutionForUpdate(ctx context.Context, id uuid.UUID) (Substitution, error)
+	GetSubstitutionsByStatus(ctx context.Context, arg GetSubstitutionsByStatusParams) ([]Substitution, error)
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByResetToken(ctx context.Context, resetToken pgtype.Text) (User, error)
@@ -72,6 +82,9 @@ type Querier interface {
 	ListFacultySubjects(ctx context.Context, arg ListFacultySubjectsParams) ([]FacultySubject, error)
 	ListFacultySubjectsBySubject(ctx context.Context, arg ListFacultySubjectsBySubjectParams) ([]FacultySubject, error)
 	ListFacultySubjectsByTeacher(ctx context.Context, arg ListFacultySubjectsByTeacherParams) ([]FacultySubject, error)
+	ListFileSharesByOwner(ctx context.Context, arg ListFileSharesByOwnerParams) ([]FileShare, error)
+	ListFileSharesForFile(ctx context.Context, arg ListFileSharesForFileParams) ([]FileShare, error)
+	ListFileSharesWithUser(ctx context.Context, arg ListFileSharesWithUserParams) ([]FileShare, error)
 	ListLeaveRequests(ctx context.Context, arg ListLeaveRequestsParams) ([]LeaveRequest, error)
 	ListLeaveRequestsByStatus(ctx context.Context, arg ListLeaveRequestsByStatusParams) ([]LeaveRequest, error)
 	ListLeaveRequestsByStudent(ctx context.Context, arg ListLeaveRequestsByStudentParams) ([]LeaveRequest, error)
@@ -96,10 +109,12 @@ type Querier interface {
 	ListUsersByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]User, error)
 	ListUsersByRole(ctx context.Context, role string) ([]User, error)
 	ListUsersBySection(ctx context.Context, arg ListUsersBySectionParams) ([]User, error)
+	RejectSubstitution(ctx context.Context, arg RejectSubstitutionParams) (Substitution, error)
 	SetPasswordResetToken(ctx context.Context, arg SetPasswordResetTokenParams) error
 	UpdateDayOrder(ctx context.Context, arg UpdateDayOrderParams) (DayOrder, error)
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error)
 	UpdateFacultySubject(ctx context.Context, arg UpdateFacultySubjectParams) (FacultySubject, error)
+	UpdateFileSharePermission(ctx context.Context, arg UpdateFileSharePermissionParams) (FileShare, error)
 	UpdateLeaveRequest(ctx context.Context, arg UpdateLeaveRequestParams) (LeaveRequest, error)
 	UpdateLeaveRequestStatus(ctx context.Context, arg UpdateLeaveRequestStatusParams) (LeaveRequest, error)
 	UpdateOnDutyRequest(ctx context.Context, arg UpdateOnDutyRequestParams) (OnDutyRequest, error)

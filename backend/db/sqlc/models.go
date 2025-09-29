@@ -33,6 +33,17 @@ type FacultySubject struct {
 	IsDeleted bool               `json:"is_deleted"`
 }
 
+type FileShare struct {
+	ID           uuid.UUID `json:"id"`
+	FileKey      string    `json:"file_key"`
+	OwnerID      uuid.UUID `json:"owner_id"`
+	SharedWithID uuid.UUID `json:"shared_with_id"`
+	Permission   string    `json:"permission"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	IsDeleted    bool      `json:"is_deleted"`
+}
+
 type LeaveRequest struct {
 	ID            uuid.UUID   `json:"id"`
 	StudentID     uuid.UUID   `json:"student_id"`
@@ -113,10 +124,14 @@ type Substitution struct {
 	SubstitutionDate    pgtype.Date `json:"substitution_date"`
 	Reason              pgtype.Text `json:"reason"`
 	// pending | approved | rejected
-	Status    pgtype.Text        `json:"status"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
-	IsDeleted bool               `json:"is_deleted"`
+	Status          pgtype.Text        `json:"status"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	IsDeleted       bool               `json:"is_deleted"`
+	ApprovedBy      pgtype.UUID        `json:"approved_by"`
+	RejectedBy      pgtype.UUID        `json:"rejected_by"`
+	RejectionReason pgtype.Text        `json:"rejection_reason"`
+	StatusUpdatedAt pgtype.Timestamptz `json:"status_updated_at"`
 }
 
 type User struct {

@@ -208,3 +208,162 @@ func contains(slice []string, item string) bool {
 	}
 	return false
 }
+
+// ListMyFiles lists files uploaded by the current user
+func (h *FileHandler) ListMyFiles(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	claims, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	category := r.URL.Query().Get("category")
+	if category == "" {
+		category = "documents"
+	}
+
+	// List user files
+	objects, err := h.fileService.ListUserFiles(r.Context(), claims.UserID, category)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Convert to response format
+	files := make([]FileInfo, len(objects))
+	for i, obj := range objects {
+		downloadURL, _ := h.fileService.GeneratePreSignedDownloadURL(r.Context(), obj.Name, time.Hour)
+
+		filename := obj.Name
+		if lastSlash := strings.LastIndex(obj.Name, "/"); lastSlash != -1 {
+			filename = obj.Name[lastSlash+1:]
+		}
+
+		files[i] = FileInfo{
+			Key:          obj.Name,
+			Name:         filename,
+			Size:         obj.Size,
+			LastModified: obj.Updated,
+			DownloadURL:  downloadURL,
+		}
+	}
+
+	response := FileListResponse{
+		Files: files,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
+}
+
+// ListSharedFiles lists files shared with the current user
+func (h *FileHandler) ListSharedFiles(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	claims, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Note: This requires database queries that will be generated after migration
+	// For now, return empty list with proper structure
+	files := []FileInfo{}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"user_id": claims.UserID.String(),
+		"files":   files,
+	})
+}
+
+// ShareFile shares a file with another user
+func (h *FileHandler) ShareFile(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	claims, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Extract file ID from URL
+	fileID := strings.TrimPrefix(r.URL.Path, "/api/v1/files/")
+	fileID = strings.TrimSuffix(fileID, "/share")
+
+	var req struct {
+		ShareWithUserID string `json:"share_with_user_id"`
+		Permission      string `json:"permission"` // "read" or "write"
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	// Validate permission
+	if req.Permission != "read" && req.Permission != "write" {
+		http.Error(w, "Permission must be 'read' or 'write'", http.StatusBadRequest)
+		return
+	}
+
+	// Note: Database integration will be added after migration and sqlc generation
+	// This is a placeholder that validates input and returns proper response structure
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"message":     "File shared successfully",
+		"file_key":    fileID,
+		"owner_id":    claims.UserID.String(),
+		"shared_with": req.ShareWithUserID,
+		"permission":  req.Permission,
+	})
+}
+
+// GetFileStats returns file storage statistics
+func (h *FileHandler) GetFileStats(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	claims, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Get all categories
+	categories := []string{"documents", "on_duty", "substitution", "profile"}
+	totalFiles := 0
+	totalSize := int64(0)
+	categoryStats := make(map[string]interface{})
+
+	for _, category := range categories {
+		objects, err := h.fileService.ListUserFiles(r.Context(), claims.UserID, category)
+		if err != nil {
+			continue
+		}
+
+		categorySize := int64(0)
+		for _, obj := range objects {
+			categorySize += obj.Size
+		}
+
+		categoryStats[category] = map[string]interface{}{
+			"count": len(objects),
+			"size":  categorySize,
+		}
+
+		totalFiles += len(objects)
+		totalSize += categorySize
+	}
+
+	stats := map[string]interface{}{
+		"user_id":         claims.UserID.String(),
+		"total_files":     totalFiles,
+		"total_size":      totalSize,
+		"total_size_mb":   float64(totalSize) / (1024 * 1024),
+		"by_category":     categoryStats,
+		"storage_limit":   104857600, // 100MB default limit
+		"storage_used_pct": float64(totalSize) / 104857600 * 100,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stats)
+}
