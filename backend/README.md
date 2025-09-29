@@ -15,8 +15,11 @@ AcadSync is a production-ready backend system that powers academic management fo
 ### 🔐 Authentication & Security
 - **🛡️ Paseto v4 Authentication**: Secure token-based authentication with 15-minute access tokens (JWT removed)
 - **🔄 Refresh Token System**: 7-day refresh tokens for seamless user experience
+- **🚪 Server-side Logout**: `/api/v1/auth/logout` revokes refresh tokens to prevent reuse on logout
 - **👥 Role-Based Access Control**: Admin, Teacher, and Student roles with granular permissions
 - **🛡️ Rate Limiting**: Redis-based rate limiting with configurable limits per endpoint
+- **🔒 Password Strength Validation**: Enforced 12+ character passwords with complexity requirements (uppercase, lowercase, digits, symbols)
+- **🗑️ Soft Delete Protection**: All entities use soft deletes to prevent accidental data loss
 
 ### Academic Management
 - **🏢 Department Management**: Create and manage academic departments
@@ -84,8 +87,10 @@ The server will start on `http://localhost:8080`
 
 ### 📖 Core Documentation
 - **[🔗 API Endpoints](docs/API_ENDPOINTS.md)** - Complete API reference with examples
+- **[📱 Flutter API Reference](docs/FLUTTER_API_REFERENCE.md)** - Complete Flutter integration guide with request/response examples
 - **[🧪 Testing Guide](docs/TESTING_GUIDE.md)** - Step-by-step testing instructions (23 comprehensive steps)
 - **[⚙️ Setup & Configuration](docs/SETUP_CONFIGURATION.md)** - Development and production setup
+- **[🔒 Security Features](docs/SECURITY_FEATURES.md)** - Password strength validation, soft deletes, and security measures
 
 ### 🧪 API Testing Instructions
 
@@ -94,7 +99,7 @@ Follow our comprehensive **23-step testing guide** to verify all functionality:
 1. **Steps 1-4**: Health check, user registration, authentication, profile management
 2. **Steps 5-8**: Department, section, day order, and **subject creation** (NEW)
 3. **Steps 9-11**: User management (student, teacher, admin operations)
-4. **Steps 12-13**: Token refresh and expiry testing
+4. **Steps 12-13**: Token refresh, logout, and expiry testing
 5. **Steps 14-16**: Substitution management and file upload system
 6. **Steps 17-19**: On-duty request workflow (create, list, approve)
 7. **Step 20**: WebSocket real-time communication testing
@@ -104,7 +109,7 @@ Follow our comprehensive **23-step testing guide** to verify all functionality:
 - ✅ Authentication & Authorization
 - ✅ User Management (Admin, Teacher, Student)
 - ✅ Department & Section Management
-- ✅ **Subject Management** (NEW - Complete CRUD operations)
+- ✅ **Subject Management** (Complete CRUD operations with UUID support)
 - ✅ Day Order Management
 - ✅ Period Management
 - ✅ Substitution Workflow
@@ -114,8 +119,24 @@ Follow our comprehensive **23-step testing guide** to verify all functionality:
 - ✅ Rate Limiting
 - ✅ Error Handling
 - ✅ Token Lifecycle Management
+- ✅ **Password Strength Validation** (12+ chars with complexity)
+- ✅ **Soft Delete Protection** (Prevents accidental data loss)
 
 **👉 [Start Testing Now](docs/TESTING_GUIDE.md)**
+
+### 📱 Flutter Integration
+
+**Complete Flutter API Reference**: All endpoints documented with request/response examples, parameter details, and error handling for seamless mobile app integration.
+
+**👉 [Flutter API Guide](docs/FLUTTER_API_REFERENCE.md)**
+
+**Key Features for Flutter**:
+- 🔐 **Secure Authentication**: Paseto token management with auto-refresh
+- 📱 **Mobile-Optimized**: JSON responses designed for Flutter models
+- 🔌 **Real-time Updates**: WebSocket integration for live notifications
+- 📁 **Direct File Uploads**: Pre-signed URLs for cloud storage
+- 🛡️ **Error Handling**: Comprehensive error codes and messages
+- 🔒 **Security**: Password validation, soft deletes, rate limiting
 
 ## 🏗️ Architecture
 
@@ -186,6 +207,22 @@ POST /api/v1/files/upload-url
 PUT <pre-signed-url>
 # 3. File ready for download
 GET /api/v1/files/download/<file-key>
+```
+
+### Logout Endpoint
+```bash
+# Revoke refresh token and invalidate session
+POST /api/v1/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "<refresh-token-from-login>"
+}
+
+# Response
+{
+  "message": "Logout successful"
+}
 ```
 
 ## 🚀 Deployment

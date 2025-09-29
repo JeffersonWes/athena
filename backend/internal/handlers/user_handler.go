@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
@@ -61,6 +62,11 @@ func (h *UserHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var req CreateUserRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if err := auth.ValidatePasswordStrength(req.Password); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Password does not meet strength requirements: "+err.Error())
 		return
 	}
 
@@ -226,8 +232,22 @@ func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.repo.GetQueries().DeleteUser(r.Context(), id)
+	user, err := h.repo.GetQueries().GetUser(r.Context(), id)
 	if err != nil {
+		if err == pgx.ErrNoRows {
+			auth.WriteErrorResponse(w, http.StatusNotFound, "User not found")
+		} else {
+			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve user")
+		}
+		return
+	}
+
+	if user.IsDeleted {
+		auth.WriteErrorResponse(w, http.StatusGone, "User has already been deleted")
+		return
+	}
+
+	if err := h.repo.GetQueries().DeleteUser(r.Context(), id); err != nil {
 		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to delete user")
 		return
 	}

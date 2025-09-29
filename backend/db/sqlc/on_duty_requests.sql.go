@@ -14,7 +14,7 @@ import (
 
 const checkDailyOnDutyLimit = `-- name: CheckDailyOnDutyLimit :one
 SELECT COUNT(*) FROM on_duty_requests
-WHERE student_id = $1 AND created_at::date = CURRENT_DATE
+WHERE student_id = $1 AND created_at::date = CURRENT_DATE AND is_deleted = false
 `
 
 func (q *Queries) CheckDailyOnDutyLimit(ctx context.Context, studentID uuid.UUID) (int64, error) {
@@ -25,7 +25,7 @@ func (q *Queries) CheckDailyOnDutyLimit(ctx context.Context, studentID uuid.UUID
 }
 
 const countOnDutyRequests = `-- name: CountOnDutyRequests :one
-SELECT COUNT(*) FROM on_duty_requests
+SELECT COUNT(*) FROM on_duty_requests WHERE is_deleted = false
 `
 
 func (q *Queries) CountOnDutyRequests(ctx context.Context) (int64, error) {
@@ -37,7 +37,7 @@ func (q *Queries) CountOnDutyRequests(ctx context.Context) (int64, error) {
 
 const createOnDutyRequest = `-- name: CreateOnDutyRequest :one
 INSERT INTO on_duty_requests (student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date) 
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted
 `
 
 type CreateOnDutyRequestParams struct {
@@ -75,12 +75,15 @@ func (q *Queries) CreateOnDutyRequest(ctx context.Context, arg CreateOnDutyReque
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const deleteOnDutyRequest = `-- name: DeleteOnDutyRequest :exec
-DELETE FROM on_duty_requests WHERE id = $1
+UPDATE on_duty_requests
+SET is_deleted = true, updated_at = NOW()
+WHERE id = $1
 `
 
 func (q *Queries) DeleteOnDutyRequest(ctx context.Context, id uuid.UUID) error {
@@ -89,7 +92,7 @@ func (q *Queries) DeleteOnDutyRequest(ctx context.Context, id uuid.UUID) error {
 }
 
 const getOnDutyRequest = `-- name: GetOnDutyRequest :one
-SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at FROM on_duty_requests WHERE id = $1 LIMIT 1
+SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted FROM on_duty_requests WHERE id = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetOnDutyRequest(ctx context.Context, id uuid.UUID) (OnDutyRequest, error) {
@@ -107,12 +110,14 @@ func (q *Queries) GetOnDutyRequest(ctx context.Context, id uuid.UUID) (OnDutyReq
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const listOnDutyRequests = `-- name: ListOnDutyRequests :many
-SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at FROM on_duty_requests
+SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted FROM on_duty_requests
+WHERE is_deleted = false
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -143,6 +148,7 @@ func (q *Queries) ListOnDutyRequests(ctx context.Context, arg ListOnDutyRequests
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -155,8 +161,8 @@ func (q *Queries) ListOnDutyRequests(ctx context.Context, arg ListOnDutyRequests
 }
 
 const listOnDutyRequestsByHOD = `-- name: ListOnDutyRequestsByHOD :many
-SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at FROM on_duty_requests
-WHERE hod_id = $1 AND status = 'tutor_approved'
+SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted FROM on_duty_requests
+WHERE hod_id = $1 AND status = 'tutor_approved' AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -188,6 +194,7 @@ func (q *Queries) ListOnDutyRequestsByHOD(ctx context.Context, arg ListOnDutyReq
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -200,8 +207,8 @@ func (q *Queries) ListOnDutyRequestsByHOD(ctx context.Context, arg ListOnDutyReq
 }
 
 const listOnDutyRequestsByStatus = `-- name: ListOnDutyRequestsByStatus :many
-SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at FROM on_duty_requests
-WHERE status = $1
+SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted FROM on_duty_requests
+WHERE status = $1 AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -233,6 +240,7 @@ func (q *Queries) ListOnDutyRequestsByStatus(ctx context.Context, arg ListOnDuty
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -245,8 +253,8 @@ func (q *Queries) ListOnDutyRequestsByStatus(ctx context.Context, arg ListOnDuty
 }
 
 const listOnDutyRequestsByStudent = `-- name: ListOnDutyRequestsByStudent :many
-SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at FROM on_duty_requests
-WHERE student_id = $1
+SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted FROM on_duty_requests
+WHERE student_id = $1 AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -278,6 +286,7 @@ func (q *Queries) ListOnDutyRequestsByStudent(ctx context.Context, arg ListOnDut
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -290,8 +299,8 @@ func (q *Queries) ListOnDutyRequestsByStudent(ctx context.Context, arg ListOnDut
 }
 
 const listOnDutyRequestsByTutor = `-- name: ListOnDutyRequestsByTutor :many
-SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at FROM on_duty_requests
-WHERE tutor_id = $1 AND status = 'pending'
+SELECT id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted FROM on_duty_requests
+WHERE tutor_id = $1 AND status = 'pending' AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -323,6 +332,7 @@ func (q *Queries) ListOnDutyRequestsByTutor(ctx context.Context, arg ListOnDutyR
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -337,8 +347,8 @@ func (q *Queries) ListOnDutyRequestsByTutor(ctx context.Context, arg ListOnDutyR
 const updateOnDutyRequest = `-- name: UpdateOnDutyRequest :one
 UPDATE on_duty_requests
 SET tutor_id = $2, hod_id = $3, document_url = $4, reason = $5, status = $6, start_date = $7, end_date = $8, updated_at = NOW()
-WHERE id = $1
-RETURNING id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at
+WHERE id = $1 AND is_deleted = false
+RETURNING id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted
 `
 
 type UpdateOnDutyRequestParams struct {
@@ -376,6 +386,7 @@ func (q *Queries) UpdateOnDutyRequest(ctx context.Context, arg UpdateOnDutyReque
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
@@ -383,8 +394,8 @@ func (q *Queries) UpdateOnDutyRequest(ctx context.Context, arg UpdateOnDutyReque
 const updateOnDutyRequestStatus = `-- name: UpdateOnDutyRequestStatus :one
 UPDATE on_duty_requests
 SET status = $2
-WHERE id = $1
-RETURNING id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at
+WHERE id = $1 AND is_deleted = false
+RETURNING id, student_id, tutor_id, hod_id, document_url, reason, status, start_date, end_date, created_at, updated_at, is_deleted
 `
 
 type UpdateOnDutyRequestStatusParams struct {
@@ -407,6 +418,7 @@ func (q *Queries) UpdateOnDutyRequestStatus(ctx context.Context, arg UpdateOnDut
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }

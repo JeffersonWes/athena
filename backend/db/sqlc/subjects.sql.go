@@ -12,7 +12,7 @@ import (
 )
 
 const countSubjects = `-- name: CountSubjects :one
-SELECT COUNT(*) FROM subjects
+SELECT COUNT(*) FROM subjects WHERE is_deleted = false
 `
 
 func (q *Queries) CountSubjects(ctx context.Context) (int64, error) {
@@ -24,7 +24,7 @@ func (q *Queries) CountSubjects(ctx context.Context) (int64, error) {
 
 const createSubject = `-- name: CreateSubject :one
 INSERT INTO subjects (name, code, department_id, year, semester, credits) 
-VALUES ($1, $2, $3::uuid, $4, $5, $6) RETURNING id, name, code, department_id, year, semester, credits, created_at
+VALUES ($1, $2, $3::uuid, $4, $5, $6) RETURNING id, name, code, department_id, year, semester, credits, created_at, is_deleted
 `
 
 type CreateSubjectParams struct {
@@ -55,12 +55,15 @@ func (q *Queries) CreateSubject(ctx context.Context, arg CreateSubjectParams) (S
 		&i.Semester,
 		&i.Credits,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const deleteSubject = `-- name: DeleteSubject :exec
-DELETE FROM subjects WHERE id = $1::uuid
+UPDATE subjects
+SET is_deleted = true
+WHERE id = $1::uuid
 `
 
 func (q *Queries) DeleteSubject(ctx context.Context, dollar_1 uuid.UUID) error {
@@ -69,7 +72,7 @@ func (q *Queries) DeleteSubject(ctx context.Context, dollar_1 uuid.UUID) error {
 }
 
 const getSubject = `-- name: GetSubject :one
-SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects WHERE id = $1::uuid LIMIT 1
+SELECT id, name, code, department_id, year, semester, credits, created_at, is_deleted FROM subjects WHERE id = $1::uuid AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetSubject(ctx context.Context, dollar_1 uuid.UUID) (Subject, error) {
@@ -84,12 +87,13 @@ func (q *Queries) GetSubject(ctx context.Context, dollar_1 uuid.UUID) (Subject, 
 		&i.Semester,
 		&i.Credits,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const getSubjectByCode = `-- name: GetSubjectByCode :one
-SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects WHERE code = $1 LIMIT 1
+SELECT id, name, code, department_id, year, semester, credits, created_at, is_deleted FROM subjects WHERE code = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetSubjectByCode(ctx context.Context, code string) (Subject, error) {
@@ -104,12 +108,14 @@ func (q *Queries) GetSubjectByCode(ctx context.Context, code string) (Subject, e
 		&i.Semester,
 		&i.Credits,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const listSubjects = `-- name: ListSubjects :many
-SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects
+SELECT id, name, code, department_id, year, semester, credits, created_at, is_deleted FROM subjects
+WHERE is_deleted = false
 ORDER BY department_id, year, semester, name
 LIMIT $1 OFFSET $2
 `
@@ -137,6 +143,7 @@ func (q *Queries) ListSubjects(ctx context.Context, arg ListSubjectsParams) ([]S
 			&i.Semester,
 			&i.Credits,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -149,8 +156,8 @@ func (q *Queries) ListSubjects(ctx context.Context, arg ListSubjectsParams) ([]S
 }
 
 const listSubjectsByDepartment = `-- name: ListSubjectsByDepartment :many
-SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects
-WHERE department_id = $1::uuid
+SELECT id, name, code, department_id, year, semester, credits, created_at, is_deleted FROM subjects
+WHERE department_id = $1::uuid AND is_deleted = false
 ORDER BY year, semester, name
 LIMIT $2 OFFSET $3
 `
@@ -179,6 +186,7 @@ func (q *Queries) ListSubjectsByDepartment(ctx context.Context, arg ListSubjects
 			&i.Semester,
 			&i.Credits,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -191,8 +199,8 @@ func (q *Queries) ListSubjectsByDepartment(ctx context.Context, arg ListSubjects
 }
 
 const listSubjectsByYear = `-- name: ListSubjectsByYear :many
-SELECT id, name, code, department_id, year, semester, credits, created_at FROM subjects
-WHERE year = $1
+SELECT id, name, code, department_id, year, semester, credits, created_at, is_deleted FROM subjects
+WHERE year = $1 AND is_deleted = false
 ORDER BY department_id, semester, name
 LIMIT $2 OFFSET $3
 `
@@ -221,6 +229,7 @@ func (q *Queries) ListSubjectsByYear(ctx context.Context, arg ListSubjectsByYear
 			&i.Semester,
 			&i.Credits,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -235,8 +244,8 @@ func (q *Queries) ListSubjectsByYear(ctx context.Context, arg ListSubjectsByYear
 const updateSubject = `-- name: UpdateSubject :one
 UPDATE subjects
 SET name = $2, code = $3, department_id = $4::uuid, year = $5, semester = $6, credits = $7
-WHERE id = $1::uuid
-RETURNING id, name, code, department_id, year, semester, credits, created_at
+WHERE id = $1::uuid AND is_deleted = false
+RETURNING id, name, code, department_id, year, semester, credits, created_at, is_deleted
 `
 
 type UpdateSubjectParams struct {
@@ -269,6 +278,7 @@ func (q *Queries) UpdateSubject(ctx context.Context, arg UpdateSubjectParams) (S
 		&i.Semester,
 		&i.Credits,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }

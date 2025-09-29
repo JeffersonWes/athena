@@ -495,8 +495,13 @@ func (h *PeriodHandler) DeletePeriod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.repo.GetQueries().DeletePeriod(r.Context(), id)
-	if err != nil {
+	if period.IsDeleted {
+		log.Printf("Delete period skipped - Already deleted: ID %s", id)
+		auth.WriteErrorResponse(w, http.StatusGone, fmt.Sprintf("Period with ID %s has already been deleted", id))
+		return
+	}
+
+	if err := h.repo.GetQueries().DeletePeriod(r.Context(), id); err != nil {
 		log.Printf("Delete period failed - Database error: %v", err)
 		if strings.Contains(err.Error(), "foreign key") {
 			auth.WriteErrorResponse(w, http.StatusConflict, "Cannot delete period: it has associated substitutions. Delete them first.")
@@ -510,6 +515,6 @@ func (h *PeriodHandler) DeletePeriod(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{
-		"message": fmt.Sprintf("Period deleted successfully"),
+		"message": "Period deleted successfully",
 	})
 }

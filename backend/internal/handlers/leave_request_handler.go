@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -13,14 +14,22 @@ import (
 
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
-	"github.com/pratikab/athena/backend/internal/service"
 )
 
-type LeaveRequestHandler struct {
-	service *service.LeaveRequestService
+type LeaveRequestService interface {
+	CreateLeaveRequest(ctx context.Context, params db.CreateLeaveRequestParams) (db.LeaveRequest, error)
+	UpdateLeaveRequestStatus(ctx context.Context, requestID uuid.UUID, status string, userID uuid.UUID, userRole string) (db.LeaveRequest, error)
+	UpdateLeaveRequest(ctx context.Context, params db.UpdateLeaveRequestParams, userID uuid.UUID, userRole string) (db.LeaveRequest, error)
+	ListAllLeaveRequests(ctx context.Context, limit, offset int32) ([]db.LeaveRequest, error)
+	ListLeaveRequestsByStudent(ctx context.Context, studentID uuid.UUID, limit, offset int32) ([]db.LeaveRequest, error)
+	DeleteLeaveRequest(ctx context.Context, requestID uuid.UUID, userID uuid.UUID, userRole string) error
 }
 
-func NewLeaveRequestHandler(service *service.LeaveRequestService) *LeaveRequestHandler {
+type LeaveRequestHandler struct {
+	service LeaveRequestService
+}
+
+func NewLeaveRequestHandler(service LeaveRequestService) *LeaveRequestHandler {
 	return &LeaveRequestHandler{service: service}
 }
 

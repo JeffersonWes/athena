@@ -258,7 +258,6 @@ func (h *DepartmentHandler) DeleteDepartment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Check if department exists
 	department, err := h.repo.GetQueries().GetDepartment(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -271,8 +270,13 @@ func (h *DepartmentHandler) DeleteDepartment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	err = h.repo.GetQueries().DeleteDepartment(r.Context(), id)
-	if err != nil {
+	if department.IsDeleted {
+		log.Printf("Delete department skipped - Already deleted: ID %s", id)
+		auth.WriteErrorResponse(w, http.StatusGone, fmt.Sprintf("Department with ID %s has already been deleted", id))
+		return
+	}
+
+	if err := h.repo.GetQueries().DeleteDepartment(r.Context(), id); err != nil {
 		log.Printf("Delete department failed - Database error: %v", err)
 		if strings.Contains(err.Error(), "foreign key") {
 			auth.WriteErrorResponse(w, http.StatusConflict, "Cannot delete department: it has associated sections or users. Delete them first.")
@@ -282,7 +286,7 @@ func (h *DepartmentHandler) DeleteDepartment(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	log.Printf("Department deleted successfully: %s (ID: %s)", department.Name, id)
+	log.Printf("Department soft deleted successfully: %s (ID: %s)", department.Name, id)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{

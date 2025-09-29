@@ -13,7 +13,7 @@ import (
 )
 
 const countLeaveRequests = `-- name: CountLeaveRequests :one
-SELECT COUNT(*) FROM leave_requests
+SELECT COUNT(*) FROM leave_requests WHERE is_deleted = false
 `
 
 func (q *Queries) CountLeaveRequests(ctx context.Context) (int64, error) {
@@ -25,7 +25,7 @@ func (q *Queries) CountLeaveRequests(ctx context.Context) (int64, error) {
 
 const createLeaveRequest = `-- name: CreateLeaveRequest :one
 INSERT INTO leave_requests (student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date) 
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted
 `
 
 type CreateLeaveRequestParams struct {
@@ -63,12 +63,15 @@ func (q *Queries) CreateLeaveRequest(ctx context.Context, arg CreateLeaveRequest
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const deleteLeaveRequest = `-- name: DeleteLeaveRequest :exec
-DELETE FROM leave_requests WHERE id = $1
+UPDATE leave_requests
+SET is_deleted = true, updated_at = NOW()
+WHERE id = $1
 `
 
 func (q *Queries) DeleteLeaveRequest(ctx context.Context, id uuid.UUID) error {
@@ -77,7 +80,7 @@ func (q *Queries) DeleteLeaveRequest(ctx context.Context, id uuid.UUID) error {
 }
 
 const getLeaveRequest = `-- name: GetLeaveRequest :one
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests WHERE id = $1 LIMIT 1
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted FROM leave_requests WHERE id = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetLeaveRequest(ctx context.Context, id uuid.UUID) (LeaveRequest, error) {
@@ -95,12 +98,14 @@ func (q *Queries) GetLeaveRequest(ctx context.Context, id uuid.UUID) (LeaveReque
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const listLeaveRequests = `-- name: ListLeaveRequests :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted FROM leave_requests
+WHERE is_deleted = false
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -131,6 +136,7 @@ func (q *Queries) ListLeaveRequests(ctx context.Context, arg ListLeaveRequestsPa
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -143,8 +149,8 @@ func (q *Queries) ListLeaveRequests(ctx context.Context, arg ListLeaveRequestsPa
 }
 
 const listLeaveRequestsByStatus = `-- name: ListLeaveRequestsByStatus :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
-WHERE status = $1
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted FROM leave_requests
+WHERE status = $1 AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -176,6 +182,7 @@ func (q *Queries) ListLeaveRequestsByStatus(ctx context.Context, arg ListLeaveRe
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -188,8 +195,8 @@ func (q *Queries) ListLeaveRequestsByStatus(ctx context.Context, arg ListLeaveRe
 }
 
 const listLeaveRequestsByStudent = `-- name: ListLeaveRequestsByStudent :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
-WHERE student_id = $1
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted FROM leave_requests
+WHERE student_id = $1 AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -221,6 +228,7 @@ func (q *Queries) ListLeaveRequestsByStudent(ctx context.Context, arg ListLeaveR
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -233,8 +241,8 @@ func (q *Queries) ListLeaveRequestsByStudent(ctx context.Context, arg ListLeaveR
 }
 
 const listLeaveRequestsByTutor = `-- name: ListLeaveRequestsByTutor :many
-SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at FROM leave_requests
-WHERE tutor_id = $1 AND status = 'pending'
+SELECT id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted FROM leave_requests
+WHERE tutor_id = $1 AND status = 'pending' AND is_deleted = false
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -266,6 +274,7 @@ func (q *Queries) ListLeaveRequestsByTutor(ctx context.Context, arg ListLeaveReq
 			&i.EndDate,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -280,8 +289,8 @@ func (q *Queries) ListLeaveRequestsByTutor(ctx context.Context, arg ListLeaveReq
 const updateLeaveRequest = `-- name: UpdateLeaveRequest :one
 UPDATE leave_requests
 SET tutor_id = $2, parent_contact = $3, reason = $4, document_url = $5, status = $6, start_date = $7, end_date = $8, updated_at = NOW()
-WHERE id = $1
-RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at
+WHERE id = $1 AND is_deleted = false
+RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted
 `
 
 type UpdateLeaveRequestParams struct {
@@ -319,6 +328,7 @@ func (q *Queries) UpdateLeaveRequest(ctx context.Context, arg UpdateLeaveRequest
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
@@ -326,8 +336,8 @@ func (q *Queries) UpdateLeaveRequest(ctx context.Context, arg UpdateLeaveRequest
 const updateLeaveRequestStatus = `-- name: UpdateLeaveRequestStatus :one
 UPDATE leave_requests
 SET status = $2
-WHERE id = $1
-RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at
+WHERE id = $1 AND is_deleted = false
+RETURNING id, student_id, tutor_id, parent_contact, reason, document_url, status, start_date, end_date, created_at, updated_at, is_deleted
 `
 
 type UpdateLeaveRequestStatusParams struct {
@@ -350,6 +360,7 @@ func (q *Queries) UpdateLeaveRequestStatus(ctx context.Context, arg UpdateLeaveR
 		&i.EndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }

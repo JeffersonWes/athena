@@ -147,6 +147,7 @@ make dev
 - **Access Token**: 15-minute expiry for API access
 - **Refresh Token**: 7-day expiry for token renewal
 - **Symmetric Encryption**: Uses shared secret for token security
+- **Logout Revocation**: `/api/v1/auth/logout` revokes refresh tokens server-side to invalidate sessions
 
 ### Role-Based Access Control
 - **Admin**: Full system access

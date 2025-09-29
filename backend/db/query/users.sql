@@ -6,48 +6,51 @@ INSERT INTO users (
 ) RETURNING *;
 
 -- name: GetUser :one
-SELECT * FROM users WHERE id = $1 LIMIT 1;
+SELECT * FROM users WHERE id = $1 AND is_deleted = false LIMIT 1;
 
 -- name: GetUserByEmail :one
-SELECT * FROM users WHERE email = $1 LIMIT 1;
+SELECT * FROM users WHERE email = $1 AND is_deleted = false LIMIT 1;
 
 -- name: ListUsers :many
 SELECT * FROM users
+WHERE is_deleted = false
 ORDER BY full_name
 LIMIT $1 OFFSET $2;
 
 -- name: ListUsersByRole :many
 SELECT * FROM users
-WHERE role = $1
+WHERE role = $1 AND is_deleted = false
 ORDER BY full_name;
 
 -- name: ListUsersByDepartment :many
 SELECT * FROM users
-WHERE department_id = $1
+WHERE department_id = $1 AND is_deleted = false
 ORDER BY full_name;
 
 -- name: ListUsersBySection :many
 SELECT * FROM users
-WHERE section_id = $1
+WHERE section_id = $1 AND is_deleted = false
 ORDER BY full_name
 LIMIT $2 OFFSET $3;
 
 -- name: UpdateUser :one
 UPDATE users
 SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7, updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND is_deleted = false
 RETURNING *;
 
 -- name: UpdateUserPassword :exec
 UPDATE users
 SET password_hash = $2, updated_at = NOW()
-WHERE id = $1;
+WHERE id = $1 AND is_deleted = false;
 
 -- name: DeleteUser :exec
-DELETE FROM users WHERE id = $1;
+UPDATE users
+SET is_deleted = true, updated_at = NOW()
+WHERE id = $1;
 
 -- name: CountUsers :one
-SELECT COUNT(*) FROM users;
+SELECT COUNT(*) FROM users WHERE is_deleted = false;
 
 -- name: CountUsersByRole :one
-SELECT COUNT(*) FROM users WHERE role = $1;
+SELECT COUNT(*) FROM users WHERE role = $1 AND is_deleted = false;

@@ -99,7 +99,7 @@ func main() {
 	userHandler := handlers.NewUserHandler(repo)
 	departmentHandler := handlers.NewDepartmentHandler(repo)
 	sectionHandler := handlers.NewSectionHandler(repo)
-	subjectHandler := handlers.NewSubjectHandler(repo)
+	subjectHandler := handlers.NewSubjectHandler(repo.GetQueries())
 	dayOrderHandler := handlers.NewDayOrderHandler(repo)
 	periodHandler := handlers.NewPeriodHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
@@ -183,6 +183,7 @@ func setupRouter(
 		r.Post("/auth/login", authHandler.Login)
 		r.Post("/auth/register", authHandler.Register)
 		r.Post("/auth/refresh", authHandler.RefreshToken)
+		r.Post("/auth/logout", authHandler.Logout)
 
 		// Protected routes
 		r.Group(func(r chi.Router) {

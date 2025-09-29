@@ -4,6 +4,7 @@
 - `POST /api/v1/auth/register` - User registration
 - `POST /api/v1/auth/login` - User login (returns access + refresh tokens)
 - `POST /api/v1/auth/refresh` - Refresh access token using refresh token
+- `POST /api/v1/auth/logout` - Revoke refresh token and invalidate session
 - `GET /api/v1/auth/me` - Get current user profile
 
 ## 👤 User Management

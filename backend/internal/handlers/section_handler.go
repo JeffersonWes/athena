@@ -403,7 +403,6 @@ func (h *SectionHandler) DeleteSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Check if section exists
 	section, err := h.repo.GetQueries().GetSection(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -416,8 +415,13 @@ func (h *SectionHandler) DeleteSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.repo.GetQueries().DeleteSection(r.Context(), id)
-	if err != nil {
+	if section.IsDeleted {
+		log.Printf("Delete section skipped - Already deleted: ID %d", id)
+		auth.WriteErrorResponse(w, http.StatusGone, fmt.Sprintf("Section with ID %d has already been deleted", id))
+		return
+	}
+
+	if err := h.repo.GetQueries().DeleteSection(r.Context(), id); err != nil {
 		log.Printf("Delete section failed - Database error: %v", err)
 		if strings.Contains(err.Error(), "foreign key") {
 			auth.WriteErrorResponse(w, http.StatusConflict, "Cannot delete section: it has associated users or other records. Delete them first.")
@@ -427,7 +431,7 @@ func (h *SectionHandler) DeleteSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("Section deleted successfully: %s (ID: %d)", section.Name, id)
+	log.Printf("Section soft deleted successfully: %s (ID: %d)", section.Name, id)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{

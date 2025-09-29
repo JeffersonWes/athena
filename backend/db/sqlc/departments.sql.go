@@ -12,7 +12,7 @@ import (
 )
 
 const countDepartments = `-- name: CountDepartments :one
-SELECT COUNT(*) FROM departments
+SELECT COUNT(*) FROM departments WHERE is_deleted = false
 `
 
 func (q *Queries) CountDepartments(ctx context.Context) (int64, error) {
@@ -23,18 +23,25 @@ func (q *Queries) CountDepartments(ctx context.Context) (int64, error) {
 }
 
 const createDepartment = `-- name: CreateDepartment :one
-INSERT INTO departments (name) VALUES ($1) RETURNING id, name, created_at
+INSERT INTO departments (name) VALUES ($1) RETURNING id, name, created_at, is_deleted
 `
 
 func (q *Queries) CreateDepartment(ctx context.Context, name string) (Department, error) {
 	row := q.db.QueryRow(ctx, createDepartment, name)
 	var i Department
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }
 
 const deleteDepartment = `-- name: DeleteDepartment :exec
-DELETE FROM departments WHERE id = $1::uuid
+UPDATE departments
+SET is_deleted = true
+WHERE id = $1::uuid
 `
 
 func (q *Queries) DeleteDepartment(ctx context.Context, dollar_1 uuid.UUID) error {
@@ -43,29 +50,40 @@ func (q *Queries) DeleteDepartment(ctx context.Context, dollar_1 uuid.UUID) erro
 }
 
 const getDepartment = `-- name: GetDepartment :one
-SELECT id, name, created_at FROM departments WHERE id = $1::uuid LIMIT 1
+SELECT id, name, created_at, is_deleted FROM departments WHERE id = $1::uuid AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetDepartment(ctx context.Context, dollar_1 uuid.UUID) (Department, error) {
 	row := q.db.QueryRow(ctx, getDepartment, dollar_1)
 	var i Department
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }
 
 const getDepartmentByName = `-- name: GetDepartmentByName :one
-SELECT id, name, created_at FROM departments WHERE name = $1 LIMIT 1
+SELECT id, name, created_at, is_deleted FROM departments WHERE name = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetDepartmentByName(ctx context.Context, name string) (Department, error) {
 	row := q.db.QueryRow(ctx, getDepartmentByName, name)
 	var i Department
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }
 
 const listDepartments = `-- name: ListDepartments :many
-SELECT id, name, created_at FROM departments
+SELECT id, name, created_at, is_deleted FROM departments
+WHERE is_deleted = false
 ORDER BY name
 LIMIT $1 OFFSET $2
 `
@@ -84,7 +102,12 @@ func (q *Queries) ListDepartments(ctx context.Context, arg ListDepartmentsParams
 	items := []Department{}
 	for rows.Next() {
 		var i Department
-		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.IsDeleted,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -98,8 +121,8 @@ func (q *Queries) ListDepartments(ctx context.Context, arg ListDepartmentsParams
 const updateDepartment = `-- name: UpdateDepartment :one
 UPDATE departments
 SET name = $2
-WHERE id = $1::uuid
-RETURNING id, name, created_at
+WHERE id = $1::uuid AND is_deleted = false
+RETURNING id, name, created_at, is_deleted
 `
 
 type UpdateDepartmentParams struct {
@@ -110,6 +133,11 @@ type UpdateDepartmentParams struct {
 func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error) {
 	row := q.db.QueryRow(ctx, updateDepartment, arg.Column1, arg.Name)
 	var i Department
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }

@@ -153,6 +153,10 @@ func (s *OnDutyService) DeleteOnDutyRequest(ctx context.Context, requestID uuid.
 		return fmt.Errorf("failed to get request: %w", err)
 	}
 
+	if request.IsDeleted {
+		return fmt.Errorf("request already deleted")
+	}
+
 	// Check authorization based on role
 	switch userRole {
 	case "student":
@@ -172,8 +176,7 @@ func (s *OnDutyService) DeleteOnDutyRequest(ctx context.Context, requestID uuid.
 	}
 
 	// Delete the request
-	err = s.repo.GetQueries().DeleteOnDutyRequest(ctx, requestID)
-	if err != nil {
+	if err := s.repo.GetQueries().DeleteOnDutyRequest(ctx, requestID); err != nil {
 		return fmt.Errorf("failed to delete on-duty request: %w", err)
 	}
 

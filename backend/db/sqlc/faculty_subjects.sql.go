@@ -12,7 +12,7 @@ import (
 )
 
 const countFacultySubjects = `-- name: CountFacultySubjects :one
-SELECT COUNT(*) FROM faculty_subjects
+SELECT COUNT(*) FROM faculty_subjects WHERE is_deleted = false
 `
 
 func (q *Queries) CountFacultySubjects(ctx context.Context) (int64, error) {
@@ -24,7 +24,7 @@ func (q *Queries) CountFacultySubjects(ctx context.Context) (int64, error) {
 
 const createFacultySubject = `-- name: CreateFacultySubject :one
 INSERT INTO faculty_subjects (subject_id, faculty_id) 
-VALUES ($1::uuid, $2::uuid) RETURNING id, subject_id, faculty_id, created_at
+VALUES ($1::uuid, $2::uuid) RETURNING id, subject_id, faculty_id, created_at, is_deleted
 `
 
 type CreateFacultySubjectParams struct {
@@ -40,12 +40,15 @@ func (q *Queries) CreateFacultySubject(ctx context.Context, arg CreateFacultySub
 		&i.SubjectID,
 		&i.FacultyID,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const deleteFacultySubject = `-- name: DeleteFacultySubject :exec
-DELETE FROM faculty_subjects WHERE id = $1::uuid
+UPDATE faculty_subjects
+SET is_deleted = true
+WHERE id = $1::uuid
 `
 
 func (q *Queries) DeleteFacultySubject(ctx context.Context, dollar_1 uuid.UUID) error {
@@ -54,7 +57,7 @@ func (q *Queries) DeleteFacultySubject(ctx context.Context, dollar_1 uuid.UUID) 
 }
 
 const getFacultySubject = `-- name: GetFacultySubject :one
-SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects WHERE id = $1::uuid LIMIT 1
+SELECT id, subject_id, faculty_id, created_at, is_deleted FROM faculty_subjects WHERE id = $1::uuid AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetFacultySubject(ctx context.Context, dollar_1 uuid.UUID) (FacultySubject, error) {
@@ -65,12 +68,14 @@ func (q *Queries) GetFacultySubject(ctx context.Context, dollar_1 uuid.UUID) (Fa
 		&i.SubjectID,
 		&i.FacultyID,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const listFacultySubjects = `-- name: ListFacultySubjects :many
-SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects
+SELECT id, subject_id, faculty_id, created_at, is_deleted FROM faculty_subjects
+WHERE is_deleted = false
 ORDER BY subject_id
 LIMIT $1 OFFSET $2
 `
@@ -94,6 +99,7 @@ func (q *Queries) ListFacultySubjects(ctx context.Context, arg ListFacultySubjec
 			&i.SubjectID,
 			&i.FacultyID,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -106,8 +112,8 @@ func (q *Queries) ListFacultySubjects(ctx context.Context, arg ListFacultySubjec
 }
 
 const listFacultySubjectsBySubject = `-- name: ListFacultySubjectsBySubject :many
-SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects
-WHERE subject_id = $1::uuid
+SELECT id, subject_id, faculty_id, created_at, is_deleted FROM faculty_subjects
+WHERE subject_id = $1::uuid AND is_deleted = false
 ORDER BY faculty_id
 LIMIT $2 OFFSET $3
 `
@@ -132,6 +138,7 @@ func (q *Queries) ListFacultySubjectsBySubject(ctx context.Context, arg ListFacu
 			&i.SubjectID,
 			&i.FacultyID,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -144,8 +151,8 @@ func (q *Queries) ListFacultySubjectsBySubject(ctx context.Context, arg ListFacu
 }
 
 const listFacultySubjectsByTeacher = `-- name: ListFacultySubjectsByTeacher :many
-SELECT id, subject_id, faculty_id, created_at FROM faculty_subjects
-WHERE faculty_id = $1::uuid
+SELECT id, subject_id, faculty_id, created_at, is_deleted FROM faculty_subjects
+WHERE faculty_id = $1::uuid AND is_deleted = false
 ORDER BY subject_id
 LIMIT $2 OFFSET $3
 `
@@ -170,6 +177,7 @@ func (q *Queries) ListFacultySubjectsByTeacher(ctx context.Context, arg ListFacu
 			&i.SubjectID,
 			&i.FacultyID,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -184,8 +192,8 @@ func (q *Queries) ListFacultySubjectsByTeacher(ctx context.Context, arg ListFacu
 const updateFacultySubject = `-- name: UpdateFacultySubject :one
 UPDATE faculty_subjects
 SET subject_id = $2::uuid, faculty_id = $3::uuid
-WHERE id = $1::uuid
-RETURNING id, subject_id, faculty_id, created_at
+WHERE id = $1::uuid AND is_deleted = false
+RETURNING id, subject_id, faculty_id, created_at, is_deleted
 `
 
 type UpdateFacultySubjectParams struct {
@@ -202,6 +210,7 @@ func (q *Queries) UpdateFacultySubject(ctx context.Context, arg UpdateFacultySub
 		&i.SubjectID,
 		&i.FacultyID,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }

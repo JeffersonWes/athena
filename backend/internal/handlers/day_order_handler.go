@@ -201,8 +201,7 @@ func (h *DayOrderHandler) DeleteDayOrder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Check if the day order exists
-	_, err = h.repo.GetQueries().GetDayOrder(r.Context(), id)
+	dayOrder, err := h.repo.GetQueries().GetDayOrder(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			log.Printf("Delete day order failed - Day order not found: ID %s", id)
@@ -214,6 +213,12 @@ func (h *DayOrderHandler) DeleteDayOrder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if dayOrder.IsDeleted {
+		log.Printf("Delete day order skipped - Already deleted: ID %s", id)
+		auth.WriteErrorResponse(w, http.StatusGone, fmt.Sprintf("Day order with ID %s has been deleted", id))
+		return
+	}
+
 	err = h.repo.GetQueries().DeleteDayOrder(r.Context(), id)
 	if err != nil {
 		log.Printf("Delete day order failed - Database error: %v", err)
@@ -221,6 +226,8 @@ func (h *DayOrderHandler) DeleteDayOrder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	log.Printf("Day order deleted successfully: ID %s", id)
-	w.WriteHeader(http.StatusNoContent)
+	log.Printf("Day order soft deleted successfully: ID %s", id)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": fmt.Sprintf("Day order '%s' deleted successfully", dayOrder.Name)})
 }

@@ -12,7 +12,7 @@ import (
 )
 
 const countSections = `-- name: CountSections :one
-SELECT COUNT(*) FROM sections
+SELECT COUNT(*) FROM sections WHERE is_deleted = false
 `
 
 func (q *Queries) CountSections(ctx context.Context) (int64, error) {
@@ -24,7 +24,7 @@ func (q *Queries) CountSections(ctx context.Context) (int64, error) {
 
 const createSection = `-- name: CreateSection :one
 INSERT INTO sections (department_id, name, year) 
-VALUES ($1::uuid, $2, $3) RETURNING id, name, department_id, year, created_at
+VALUES ($1::uuid, $2, $3) RETURNING id, name, department_id, year, created_at, is_deleted
 `
 
 type CreateSectionParams struct {
@@ -42,12 +42,15 @@ func (q *Queries) CreateSection(ctx context.Context, arg CreateSectionParams) (S
 		&i.DepartmentID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const deleteSection = `-- name: DeleteSection :exec
-DELETE FROM sections WHERE id = $1::uuid
+UPDATE sections
+SET is_deleted = true
+WHERE id = $1::uuid
 `
 
 func (q *Queries) DeleteSection(ctx context.Context, dollar_1 uuid.UUID) error {
@@ -56,7 +59,7 @@ func (q *Queries) DeleteSection(ctx context.Context, dollar_1 uuid.UUID) error {
 }
 
 const getSection = `-- name: GetSection :one
-SELECT id, name, department_id, year, created_at FROM sections WHERE id = $1::uuid LIMIT 1
+SELECT id, name, department_id, year, created_at, is_deleted FROM sections WHERE id = $1::uuid AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetSection(ctx context.Context, dollar_1 uuid.UUID) (Section, error) {
@@ -68,12 +71,14 @@ func (q *Queries) GetSection(ctx context.Context, dollar_1 uuid.UUID) (Section, 
 		&i.DepartmentID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const listSections = `-- name: ListSections :many
-SELECT id, name, department_id, year, created_at FROM sections
+SELECT id, name, department_id, year, created_at, is_deleted FROM sections
+WHERE is_deleted = false
 ORDER BY department_id, year, name
 LIMIT $1 OFFSET $2
 `
@@ -98,6 +103,7 @@ func (q *Queries) ListSections(ctx context.Context, arg ListSectionsParams) ([]S
 			&i.DepartmentID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -110,8 +116,8 @@ func (q *Queries) ListSections(ctx context.Context, arg ListSectionsParams) ([]S
 }
 
 const listSectionsByDepartment = `-- name: ListSectionsByDepartment :many
-SELECT id, name, department_id, year, created_at FROM sections
-WHERE department_id = $1::uuid
+SELECT id, name, department_id, year, created_at, is_deleted FROM sections
+WHERE department_id = $1::uuid AND is_deleted = false
 ORDER BY year, name
 LIMIT $2 OFFSET $3
 `
@@ -137,6 +143,7 @@ func (q *Queries) ListSectionsByDepartment(ctx context.Context, arg ListSections
 			&i.DepartmentID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -149,8 +156,8 @@ func (q *Queries) ListSectionsByDepartment(ctx context.Context, arg ListSections
 }
 
 const listSectionsByYear = `-- name: ListSectionsByYear :many
-SELECT id, name, department_id, year, created_at FROM sections
-WHERE year = $1
+SELECT id, name, department_id, year, created_at, is_deleted FROM sections
+WHERE year = $1 AND is_deleted = false
 ORDER BY department_id, name
 LIMIT $2 OFFSET $3
 `
@@ -176,6 +183,7 @@ func (q *Queries) ListSectionsByYear(ctx context.Context, arg ListSectionsByYear
 			&i.DepartmentID,
 			&i.Year,
 			&i.CreatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -190,8 +198,8 @@ func (q *Queries) ListSectionsByYear(ctx context.Context, arg ListSectionsByYear
 const updateSection = `-- name: UpdateSection :one
 UPDATE sections
 SET department_id = $2::uuid, name = $3, year = $4
-WHERE id = $1::uuid
-RETURNING id, name, department_id, year, created_at
+WHERE id = $1::uuid AND is_deleted = false
+RETURNING id, name, department_id, year, created_at, is_deleted
 `
 
 type UpdateSectionParams struct {
@@ -215,6 +223,7 @@ func (q *Queries) UpdateSection(ctx context.Context, arg UpdateSectionParams) (S
 		&i.DepartmentID,
 		&i.Year,
 		&i.CreatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }

@@ -15,12 +15,14 @@ type DayOrder struct {
 	ID        uuid.UUID          `json:"id"`
 	Name      string             `json:"name"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	IsDeleted bool               `json:"is_deleted"`
 }
 
 type Department struct {
 	ID        uuid.UUID          `json:"id"`
 	Name      string             `json:"name"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	IsDeleted bool               `json:"is_deleted"`
 }
 
 type FacultySubject struct {
@@ -28,6 +30,7 @@ type FacultySubject struct {
 	SubjectID uuid.UUID          `json:"subject_id"`
 	FacultyID uuid.UUID          `json:"faculty_id"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	IsDeleted bool               `json:"is_deleted"`
 }
 
 type LeaveRequest struct {
@@ -45,6 +48,7 @@ type LeaveRequest struct {
 	EndDate   pgtype.Date `json:"end_date"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
+	IsDeleted bool        `json:"is_deleted"`
 }
 
 type OnDutyRequest struct {
@@ -62,6 +66,7 @@ type OnDutyRequest struct {
 	EndDate   pgtype.Date `json:"end_date"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
+	IsDeleted bool        `json:"is_deleted"`
 }
 
 type Period struct {
@@ -76,6 +81,7 @@ type Period struct {
 	// End time of the period
 	EndTime   pgtype.Time        `json:"end_time"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	IsDeleted bool               `json:"is_deleted"`
 }
 
 type Section struct {
@@ -84,6 +90,7 @@ type Section struct {
 	DepartmentID uuid.UUID          `json:"department_id"`
 	Year         int32              `json:"year"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	IsDeleted    bool               `json:"is_deleted"`
 }
 
 type Subject struct {
@@ -95,6 +102,7 @@ type Subject struct {
 	Semester     int32              `json:"semester"`
 	Credits      int32              `json:"credits"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	IsDeleted    bool               `json:"is_deleted"`
 }
 
 type Substitution struct {
@@ -108,6 +116,7 @@ type Substitution struct {
 	Status    pgtype.Text        `json:"status"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	IsDeleted bool               `json:"is_deleted"`
 }
 
 type User struct {
@@ -124,4 +133,5 @@ type User struct {
 	Year      pgtype.Int4 `json:"year"`
 	CreatedAt time.Time   `json:"created_at"`
 	UpdatedAt time.Time   `json:"updated_at"`
+	IsDeleted bool        `json:"is_deleted"`
 }

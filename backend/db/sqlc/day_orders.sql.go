@@ -12,7 +12,7 @@ import (
 )
 
 const countDayOrders = `-- name: CountDayOrders :one
-SELECT COUNT(*) FROM day_orders
+SELECT COUNT(*) FROM day_orders WHERE is_deleted = false
 `
 
 func (q *Queries) CountDayOrders(ctx context.Context) (int64, error) {
@@ -23,18 +23,25 @@ func (q *Queries) CountDayOrders(ctx context.Context) (int64, error) {
 }
 
 const createDayOrder = `-- name: CreateDayOrder :one
-INSERT INTO day_orders (name) VALUES ($1) RETURNING id, name, created_at
+INSERT INTO day_orders (name) VALUES ($1) RETURNING id, name, created_at, is_deleted
 `
 
 func (q *Queries) CreateDayOrder(ctx context.Context, name string) (DayOrder, error) {
 	row := q.db.QueryRow(ctx, createDayOrder, name)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }
 
 const deleteDayOrder = `-- name: DeleteDayOrder :exec
-DELETE FROM day_orders WHERE id = $1
+UPDATE day_orders
+SET is_deleted = true
+WHERE id = $1
 `
 
 func (q *Queries) DeleteDayOrder(ctx context.Context, id uuid.UUID) error {
@@ -43,29 +50,40 @@ func (q *Queries) DeleteDayOrder(ctx context.Context, id uuid.UUID) error {
 }
 
 const getDayOrder = `-- name: GetDayOrder :one
-SELECT id, name, created_at FROM day_orders WHERE id = $1 LIMIT 1
+SELECT id, name, created_at, is_deleted FROM day_orders WHERE id = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetDayOrder(ctx context.Context, id uuid.UUID) (DayOrder, error) {
 	row := q.db.QueryRow(ctx, getDayOrder, id)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }
 
 const getDayOrderByName = `-- name: GetDayOrderByName :one
-SELECT id, name, created_at FROM day_orders WHERE name = $1 LIMIT 1
+SELECT id, name, created_at, is_deleted FROM day_orders WHERE name = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetDayOrderByName(ctx context.Context, name string) (DayOrder, error) {
 	row := q.db.QueryRow(ctx, getDayOrderByName, name)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }
 
 const listDayOrders = `-- name: ListDayOrders :many
-SELECT id, name, created_at FROM day_orders
+SELECT id, name, created_at, is_deleted FROM day_orders
+WHERE is_deleted = false
 ORDER BY name
 LIMIT $1 OFFSET $2
 `
@@ -84,7 +102,12 @@ func (q *Queries) ListDayOrders(ctx context.Context, arg ListDayOrdersParams) ([
 	items := []DayOrder{}
 	for rows.Next() {
 		var i DayOrder
-		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.IsDeleted,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -98,8 +121,8 @@ func (q *Queries) ListDayOrders(ctx context.Context, arg ListDayOrdersParams) ([
 const updateDayOrder = `-- name: UpdateDayOrder :one
 UPDATE day_orders
 SET name = $2
-WHERE id = $1
-RETURNING id, name, created_at
+WHERE id = $1 AND is_deleted = false
+RETURNING id, name, created_at, is_deleted
 `
 
 type UpdateDayOrderParams struct {
@@ -110,6 +133,11 @@ type UpdateDayOrderParams struct {
 func (q *Queries) UpdateDayOrder(ctx context.Context, arg UpdateDayOrderParams) (DayOrder, error) {
 	row := q.db.QueryRow(ctx, updateDayOrder, arg.ID, arg.Name)
 	var i DayOrder
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.IsDeleted,
+	)
 	return i, err
 }

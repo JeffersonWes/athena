@@ -50,6 +50,10 @@ type RefreshTokenResponse struct {
 	AccessToken string `json:"access_token"`
 }
 
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
 type UserInfo struct {
 	ID           uuid.UUID  `json:"id"`
 	Email        string     `json:"email"`
@@ -62,7 +66,7 @@ type UserInfo struct {
 
 type RegisterRequest struct {
 	Email        string  `json:"email" validate:"required,email"`
-	Password     string  `json:"password" validate:"required,min=6"`
+	Password     string  `json:"password" validate:"required,min=12"`
 	FullName     string  `json:"full_name" validate:"required"`
 	Role         string  `json:"role" validate:"required,oneof=student teacher admin"`
 	DepartmentID *string `json:"department_id,omitempty"`
@@ -137,6 +141,34 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
+// Logout revokes a refresh token to prevent further use
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	if h.pasetoManager == nil {
+		auth.WriteErrorResponse(w, http.StatusNotImplemented, "Logout not supported for JWT tokens")
+		return
+	}
+
+	var req LogoutRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if req.RefreshToken == "" {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Refresh token is required")
+		return
+	}
+
+	if err := h.pasetoManager.RevokeRefreshToken(req.RefreshToken); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid refresh token")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Logout successful"})
+}
+
 // RefreshToken generates a new access token using a valid refresh token
 func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	var req RefreshTokenRequest
@@ -174,6 +206,12 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Hash password
+	if err := auth.ValidatePasswordStrength(req.Password); err != nil {
+		log.Printf("Register failed - Weak password for email %s: %v", req.Email, err)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Password does not meet strength requirements: "+err.Error())
+		return
+	}
+
 	hashedPassword, err := auth.HashPassword(req.Password)
 	if err != nil {
 		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to hash password")

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -90,6 +92,50 @@ func HashPassword(password string) (string, error) {
 // CheckPassword compares a hashed password with a plain text password
 func CheckPassword(hashedPassword, password string) error {
 	return bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
+}
+
+const passwordMinLength = 12
+
+// ValidatePasswordStrength ensures the provided password satisfies complexity policies.
+func ValidatePasswordStrength(password string) error {
+	var hasUpper, hasLower, hasDigit, hasSymbol bool
+
+	if len(password) < passwordMinLength {
+		return errors.New("password must be at least 12 characters long")
+	}
+
+	for _, r := range password {
+		switch {
+		case unicode.IsUpper(r):
+			hasUpper = true
+		case unicode.IsLower(r):
+			hasLower = true
+		case unicode.IsDigit(r):
+			hasDigit = true
+		case unicode.IsPunct(r), unicode.IsSymbol(r):
+			hasSymbol = true
+		}
+	}
+
+	missing := make([]string, 0, 4)
+	if !hasUpper {
+		missing = append(missing, "uppercase letter")
+	}
+	if !hasLower {
+		missing = append(missing, "lowercase letter")
+	}
+	if !hasDigit {
+		missing = append(missing, "digit")
+	}
+	if !hasSymbol {
+		missing = append(missing, "special character")
+	}
+
+	if len(missing) > 0 {
+		return errors.New("password must include " + strings.Join(missing, ", "))
+	}
+
+	return nil
 }
 
 // ParseIDFromURL parses a UUID from URL parameter

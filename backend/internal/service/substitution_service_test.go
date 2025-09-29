@@ -196,10 +196,12 @@ func TestRaceConditionDetection(t *testing.T) {
 	// Create multiple substitutions
 	const numSubs = 5
 	subs := make([]*MockSubstitution, numSubs)
+	initialVersions := make([]int64, numSubs)
 	for i := 0; i < numSubs; i++ {
 		sub, err := repo.CreateSubstitution(ctx, int64(i+1))
 		require.NoError(t, err)
 		subs[i] = sub
+		initialVersions[i] = sub.Version
 	}
 	
 	const numWorkers = 50
@@ -229,9 +231,9 @@ func TestRaceConditionDetection(t *testing.T) {
 	for i, originalSub := range subs {
 		finalSub, err := repo.GetSubstitution(ctx, originalSub.ID)
 		require.NoError(t, err)
-		
+
 		// Version should be incremented
-		assert.True(t, finalSub.Version > originalSub.Version, 
+		assert.True(t, finalSub.Version > initialVersions[i],
 			"Substitution %d version should be incremented", i)
 		
 		// Status should be updated

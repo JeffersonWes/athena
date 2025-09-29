@@ -355,13 +355,14 @@ Body:
 if (pm.response.code === 200) {
     const response = pm.response.json();
     pm.environment.set("auth_token", response.access_token);
+    // Keep original refresh_token for logout step
     console.log("New access token expires at:", response.expires_at);
 }
 ```
 
 ---
 
-### Step 13: Test Token Expiry (Wait 15+ minutes)
+### Step 13: Logout & Test Token Expiry (Wait 15+ minutes)
 
 After waiting for access token to expire (15 minutes), try:
 
@@ -375,6 +376,31 @@ Authorization: Bearer {{auth_token}}
 Expected: 401 Unauthorized
 
 Then use refresh token from Step 12 to get new access token.
+
+Finally, revoke the refresh token to fully end the session:
+
+**POST** `{{base_url}}/api/v1/auth/logout`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "refresh_token": "{{refresh_token}}"
+}
+```
+
+Expected Response:
+```json
+{
+  "message": "Logout successful"
+}
+```
+
+Attempting another refresh with the same token should now return **401 Unauthorized**, confirming revocation.
 
 ---
 

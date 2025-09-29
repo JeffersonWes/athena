@@ -13,7 +13,7 @@ import (
 )
 
 const countUsers = `-- name: CountUsers :one
-SELECT COUNT(*) FROM users
+SELECT COUNT(*) FROM users WHERE is_deleted = false
 `
 
 func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
@@ -24,7 +24,7 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 }
 
 const countUsersByRole = `-- name: CountUsersByRole :one
-SELECT COUNT(*) FROM users WHERE role = $1
+SELECT COUNT(*) FROM users WHERE role = $1 AND is_deleted = false
 `
 
 func (q *Queries) CountUsersByRole(ctx context.Context, role string) (int64, error) {
@@ -39,7 +39,7 @@ INSERT INTO users (
   email, password_hash, full_name, role, department_id, section_id, year
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at
+) RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted
 `
 
 type CreateUserParams struct {
@@ -74,12 +74,15 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Year,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const deleteUser = `-- name: DeleteUser :exec
-DELETE FROM users WHERE id = $1
+UPDATE users
+SET is_deleted = true, updated_at = NOW()
+WHERE id = $1
 `
 
 func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
@@ -88,7 +91,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users WHERE id = $1 LIMIT 1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users WHERE id = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -105,12 +108,13 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Year,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users WHERE email = $1 LIMIT 1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users WHERE email = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -127,12 +131,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.Year,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+WHERE is_deleted = false
 ORDER BY full_name
 LIMIT $1 OFFSET $2
 `
@@ -162,6 +168,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.Year,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -174,8 +181,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 }
 
 const listUsersByDepartment = `-- name: ListUsersByDepartment :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
-WHERE department_id = $1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+WHERE department_id = $1 AND is_deleted = false
 ORDER BY full_name
 `
 
@@ -199,6 +206,7 @@ func (q *Queries) ListUsersByDepartment(ctx context.Context, departmentID pgtype
 			&i.Year,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -211,8 +219,8 @@ func (q *Queries) ListUsersByDepartment(ctx context.Context, departmentID pgtype
 }
 
 const listUsersByRole = `-- name: ListUsersByRole :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
-WHERE role = $1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+WHERE role = $1 AND is_deleted = false
 ORDER BY full_name
 `
 
@@ -236,6 +244,7 @@ func (q *Queries) ListUsersByRole(ctx context.Context, role string) ([]User, err
 			&i.Year,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -248,8 +257,8 @@ func (q *Queries) ListUsersByRole(ctx context.Context, role string) ([]User, err
 }
 
 const listUsersBySection = `-- name: ListUsersBySection :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at FROM users
-WHERE section_id = $1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+WHERE section_id = $1 AND is_deleted = false
 ORDER BY full_name
 LIMIT $2 OFFSET $3
 `
@@ -280,6 +289,7 @@ func (q *Queries) ListUsersBySection(ctx context.Context, arg ListUsersBySection
 			&i.Year,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IsDeleted,
 		); err != nil {
 			return nil, err
 		}
@@ -294,8 +304,8 @@ func (q *Queries) ListUsersBySection(ctx context.Context, arg ListUsersBySection
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7, updated_at = NOW()
-WHERE id = $1
-RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at
+WHERE id = $1 AND is_deleted = false
+RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted
 `
 
 type UpdateUserParams struct {
@@ -330,6 +340,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.Year,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsDeleted,
 	)
 	return i, err
 }
@@ -337,7 +348,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 const updateUserPassword = `-- name: UpdateUserPassword :exec
 UPDATE users
 SET password_hash = $2, updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND is_deleted = false
 `
 
 type UpdateUserPasswordParams struct {

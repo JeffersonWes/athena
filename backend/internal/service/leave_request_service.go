@@ -91,6 +91,10 @@ func (s *LeaveRequestService) DeleteLeaveRequest(ctx context.Context, requestID 
 		return fmt.Errorf("failed to get request: %w", err)
 	}
 
+	if request.IsDeleted {
+		return fmt.Errorf("request already deleted")
+	}
+
 	// Check authorization based on role
 	switch userRole {
 	case "student":
@@ -110,8 +114,7 @@ func (s *LeaveRequestService) DeleteLeaveRequest(ctx context.Context, requestID 
 	}
 
 	// Delete the request
-	err = s.repo.GetQueries().DeleteLeaveRequest(ctx, requestID)
-	if err != nil {
+	if err := s.repo.GetQueries().DeleteLeaveRequest(ctx, requestID); err != nil {
 		return fmt.Errorf("failed to delete leave request: %w", err)
 	}
 
