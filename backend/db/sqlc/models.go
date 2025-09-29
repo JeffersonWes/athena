@@ -130,8 +130,10 @@ type User struct {
 	// Nullable for teachers/admins
 	SectionID pgtype.UUID `json:"section_id"`
 	// For students, year of study
-	Year      pgtype.Int4 `json:"year"`
-	CreatedAt time.Time   `json:"created_at"`
-	UpdatedAt time.Time   `json:"updated_at"`
-	IsDeleted bool        `json:"is_deleted"`
+	Year                pgtype.Int4        `json:"year"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+	IsDeleted           bool               `json:"is_deleted"`
+	ResetToken          pgtype.Text        `json:"reset_token"`
+	ResetTokenExpiresAt pgtype.Timestamptz `json:"reset_token_expires_at"`
 }

@@ -175,6 +175,30 @@ func (h *DepartmentHandler) ListDepartments(w http.ResponseWriter, r *http.Reque
 	json.NewEncoder(w).Encode(response)
 }
 
+// ListDepartmentsPublic retrieves departments for public use (registration)
+func (h *DepartmentHandler) ListDepartmentsPublic(w http.ResponseWriter, r *http.Request) {
+	params := db.ListDepartmentsParams{
+		Limit:  100, // Get all departments for dropdown
+		Offset: 0,
+	}
+
+	departments, err := h.repo.GetQueries().ListDepartments(r.Context(), params)
+	if err != nil {
+		log.Printf("List departments public failed - Database error: %v", err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve departments")
+		return
+	}
+
+	// Return simplified response for public use
+	response := map[string]interface{}{
+		"departments": departments,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
+}
+
 // UpdateDepartment updates an existing department
 func (h *DepartmentHandler) UpdateDepartment(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")

@@ -184,6 +184,14 @@ func setupRouter(
 		r.Post("/auth/register", authHandler.Register)
 		r.Post("/auth/refresh", authHandler.RefreshToken)
 		r.Post("/auth/logout", authHandler.Logout)
+		r.Post("/auth/forgot-password", authHandler.ForgotPassword)
+		r.Post("/auth/reset-password", authHandler.ResetPassword)
+
+		// Public routes (no authentication required)
+		r.Route("/public", func(r chi.Router) {
+			r.Get("/departments", departmentHandler.ListDepartmentsPublic)
+			r.Get("/sections", sectionHandler.ListSectionsPublic)
+		})
 
 		// Protected routes
 		r.Group(func(r chi.Router) {

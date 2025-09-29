@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -346,4 +349,142 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(userInfo)
+}
+
+type ForgotPasswordRequest struct {
+	Email string `json:"email" validate:"required,email"`
+}
+
+type ResetPasswordRequest struct {
+	Token       string `json:"token" validate:"required"`
+	NewPassword string `json:"new_password" validate:"required,min=12"`
+}
+
+// generateResetToken creates a secure random token for password reset
+func generateResetToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.URLEncoding.EncodeToString(b), nil
+}
+
+// ForgotPassword initiates the password reset process
+func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req ForgotPasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Check if user exists
+	user, err := h.repo.GetQueries().GetUserByEmail(r.Context(), req.Email)
+	if err != nil {
+		// Don't reveal if email exists or not for security
+		log.Printf("Forgot password request for non-existent email: %s", req.Email)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{
+			"message": "If the email exists, a password reset link has been sent",
+		})
+		return
+	}
+
+	// Generate reset token
+	resetToken, err := generateResetToken()
+	if err != nil {
+		log.Printf("Failed to generate reset token: %v", err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to process request")
+		return
+	}
+
+	// Set token expiration (1 hour from now)
+	expiresAt := pgtype.Timestamptz{
+		Time:  time.Now().Add(1 * time.Hour),
+		Valid: true,
+	}
+
+	// Save token to database
+	err = h.repo.GetQueries().SetPasswordResetToken(r.Context(), db.SetPasswordResetTokenParams{
+		Email:                req.Email,
+		ResetToken:           pgtype.Text{String: resetToken, Valid: true},
+		ResetTokenExpiresAt:  expiresAt,
+	})
+	if err != nil {
+		log.Printf("Failed to save reset token: %v", err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to process request")
+		return
+	}
+
+	// TODO: Send email with reset link
+	// For now, log the token (in production, send via email service)
+	log.Printf("Password reset token for %s (user: %s): %s", req.Email, user.FullName, resetToken)
+	log.Printf("Reset link: http://localhost:8080/reset-password?token=%s", resetToken)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{
+		"message": "If the email exists, a password reset link has been sent",
+	})
+}
+
+// ResetPassword completes the password reset process
+func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var req ResetPasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Validate password strength
+	if err := auth.ValidatePasswordStrength(req.NewPassword); err != nil {
+		log.Printf("Reset password failed - Weak password: %v", err)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Password does not meet strength requirements: "+err.Error())
+		return
+	}
+
+	// Get user by reset token
+	user, err := h.repo.GetQueries().GetUserByResetToken(r.Context(), pgtype.Text{
+		String: req.Token,
+		Valid:  true,
+	})
+	if err != nil {
+		log.Printf("Invalid or expired reset token")
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid or expired reset token")
+		return
+	}
+
+	// Hash new password
+	hashedPassword, err := auth.HashPassword(req.NewPassword)
+	if err != nil {
+		log.Printf("Failed to hash password: %v", err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to reset password")
+		return
+	}
+
+	// Update password
+	err = h.repo.GetQueries().UpdateUserPassword(r.Context(), db.UpdateUserPasswordParams{
+		ID:           user.ID,
+		PasswordHash: hashedPassword,
+	})
+	if err != nil {
+		log.Printf("Failed to update password: %v", err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to reset password")
+		return
+	}
+
+	// Clear reset token
+	err = h.repo.GetQueries().ClearPasswordResetToken(r.Context(), user.ID)
+	if err != nil {
+		log.Printf("Failed to clear reset token: %v", err)
+		// Don't fail the request, password was already updated
+	}
+
+	log.Printf("Password successfully reset for user: %s", user.Email)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{
+		"message": "Password has been successfully reset",
+	})
 }

@@ -65,6 +65,42 @@ SELECT * FROM subjects WHERE is_deleted = false;
 UPDATE subjects SET name = $2 WHERE id = $1 AND is_deleted = false;
 ```
 
+### 🔑 Password Reset Security
+
+**Status**: ✅ **ENABLED**
+
+**Implementation**: Secure password reset flow with time-limited tokens:
+
+**Security Features**:
+- ✅ Cryptographically secure random tokens (32 bytes, base64 encoded)
+- ✅ 1-hour token expiration
+- ✅ Single-use tokens (cleared after successful reset)
+- ✅ Email enumeration protection (same response for existing/non-existing emails)
+- ✅ Password strength validation on reset
+- ✅ Rate limiting to prevent abuse
+
+**Endpoints**:
+- `POST /api/v1/auth/forgot-password` - Request password reset
+- `POST /api/v1/auth/reset-password` - Complete password reset
+
+**Database Fields**:
+- `users.reset_token` - Stores hashed reset token
+- `users.reset_token_expires_at` - Token expiration timestamp
+- Indexed for fast token lookups
+
+**Code Location**: 
+- Handler: `internal/handlers/auth_handler.go` - `ForgotPassword()`, `ResetPassword()`
+- Queries: `db/query/users.sql` - `SetPasswordResetToken`, `GetUserByResetToken`, `ClearPasswordResetToken`
+- Migration: `db/migration/000003_add_password_reset.up.sql`
+
+**Security Best Practices**:
+1. Tokens are cryptographically random (not predictable)
+2. Tokens expire after 1 hour
+3. Tokens are single-use (cleared after reset)
+4. No email enumeration (same response for all requests)
+5. Password strength enforced on reset
+6. Rate limiting prevents brute force attacks
+
 ### 🛡️ Additional Security Features
 
 **Authentication & Authorization**:
@@ -73,6 +109,7 @@ UPDATE subjects SET name = $2 WHERE id = $1 AND is_deleted = false;
 - ✅ Server-side logout with token revocation
 - ✅ 15-minute access token expiry
 - ✅ 7-day refresh token lifecycle
+- ✅ Secure password reset with time-limited tokens
 
 **Request Security**:
 - ✅ Redis-based rate limiting
@@ -140,6 +177,56 @@ curl -X GET http://localhost:8080/api/v1/subjects/{subject-id} \
 **Authentication Coverage**: 100% (all protected endpoints require valid tokens)
 **Input Validation**: 100% (all user inputs validated and sanitized)
 
+## 🧪 Testing Password Reset
+
+### Test Forgot Password Flow
+
+```bash
+# 1. Request password reset
+curl -X POST http://localhost:8080/api/v1/auth/forgot-password \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "test@example.com"
+  }'
+
+# Expected: 200 OK with generic message
+# Check server logs for reset token
+
+# 2. Reset password with token
+curl -X POST http://localhost:8080/api/v1/auth/reset-password \
+  -H "Content-Type: application/json" \
+  -d '{
+    "token": "token-from-logs",
+    "new_password": "NewSecurePass123!"
+  }'
+
+# Expected: 200 OK - Password reset successful
+
+# 3. Login with new password
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "test@example.com",
+    "password": "NewSecurePass123!"
+  }'
+
+# Expected: 200 OK with access and refresh tokens
+```
+
+### Test Token Expiration
+
+```bash
+# Wait 1 hour after requesting reset token, then try to use it
+curl -X POST http://localhost:8080/api/v1/auth/reset-password \
+  -H "Content-Type: application/json" \
+  -d '{
+    "token": "expired-token",
+    "new_password": "NewSecurePass123!"
+  }'
+
+# Expected: 400 Bad Request - Invalid or expired reset token
+```
+
 ## 🔄 Future Security Enhancements
 
 **Planned Features**:
@@ -150,6 +237,7 @@ curl -X GET http://localhost:8080/api/v1/subjects/{subject-id} \
 - [ ] Audit logging for all data modifications
 - [ ] File upload virus scanning
 - [ ] API request signing for critical operations
+- [ ] Email service integration for password reset notifications
 
 ## 🚨 Security Best Practices
 

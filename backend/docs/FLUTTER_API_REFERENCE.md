@@ -2,6 +2,84 @@
 
 **Complete API documentation for Flutter frontend integration with AcadSync backend**
 
+## 🌐 Public Endpoints (No Authentication Required)
+
+### 1. List Departments (Public)
+**GET** `/api/v1/public/departments`
+
+**Headers**: `Content-Type: application/json` (No Authorization needed)
+
+**Response** (200):
+```json
+{
+  "departments": [
+    {
+      "id": "uuid",
+      "name": "Computer Science",
+      "code": "CS",
+      "hod_id": "uuid",
+      "created_at": "2024-01-15T09:00:00Z",
+      "is_deleted": false
+    },
+    {
+      "id": "uuid",
+      "name": "Electronics Engineering", 
+      "code": "ECE",
+      "hod_id": "uuid",
+      "created_at": "2024-01-15T09:00:00Z",
+      "is_deleted": false
+    }
+  ]
+}
+```
+
+### 2. List Sections (Public)
+**GET** `/api/v1/public/sections`
+
+**Headers**: `Content-Type: application/json` (No Authorization needed)
+
+**Query Parameters** (All Optional):
+```dart
+{
+  "department_id": "uuid-string",     // Filter by department
+  "year": "2"                        // Filter by year (1-4)
+}
+```
+
+**Examples**:
+- Get all sections: `GET /api/v1/public/sections`
+- Get sections by department: `GET /api/v1/public/sections?department_id=uuid`
+- Get sections by year: `GET /api/v1/public/sections?year=2`
+- Get sections by department and year: `GET /api/v1/public/sections?department_id=uuid&year=2`
+
+**Response** (200):
+```json
+{
+  "sections": [
+    {
+      "id": "uuid",
+      "name": "A",
+      "department_id": "uuid",
+      "year": 2,
+      "tutor_id": "uuid",
+      "created_at": "2024-01-15T09:30:00Z",
+      "is_deleted": false
+    },
+    {
+      "id": "uuid", 
+      "name": "B",
+      "department_id": "uuid",
+      "year": 2,
+      "tutor_id": "uuid",
+      "created_at": "2024-01-15T09:30:00Z",
+      "is_deleted": false
+    }
+  ]
+}
+```
+
+**Use Case**: Perfect for registration forms where users need to select departments and sections before authentication.
+
 ## 🔐 Authentication Endpoints
 
 ### 1. User Registration
@@ -114,6 +192,108 @@
   "year": 2
 }
 ```
+
+### 6. Forgot Password
+**POST** `/api/v1/auth/forgot-password`
+
+**Headers**: `Content-Type: application/json`
+
+**Request Body**:
+```json
+{
+  "email": "student@university.edu"
+}
+```
+
+**Response** (200):
+```json
+{
+  "message": "If the email exists, a password reset link has been sent"
+}
+```
+
+**Flutter Implementation**:
+```dart
+Future<void> forgotPassword(String email) async {
+  final response = await http.post(
+    Uri.parse('$baseUrl/api/v1/auth/forgot-password'),
+    headers: {'Content-Type': 'application/json'},
+    body: json.encode({'email': email}),
+  );
+  
+  if (response.statusCode == 200) {
+    // Show success message to user
+    showSnackBar('Password reset link sent to your email');
+  } else {
+    throw Exception('Failed to send reset link');
+  }
+}
+```
+
+**Notes**:
+- Returns same response whether email exists or not (security)
+- Reset token valid for 1 hour
+- In production, token sent via email
+- Rate limited to prevent abuse
+
+### 7. Reset Password
+**POST** `/api/v1/auth/reset-password`
+
+**Headers**: `Content-Type: application/json`
+
+**Request Body**:
+```json
+{
+  "token": "reset-token-from-email",
+  "new_password": "NewSecurePass123!"
+}
+```
+
+**Response** (200):
+```json
+{
+  "message": "Password has been successfully reset"
+}
+```
+
+**Error Response** (400):
+```json
+{
+  "error": "Password does not meet strength requirements: password must contain at least one symbol"
+}
+```
+
+**Flutter Implementation**:
+```dart
+Future<void> resetPassword(String token, String newPassword) async {
+  final response = await http.post(
+    Uri.parse('$baseUrl/api/v1/auth/reset-password'),
+    headers: {'Content-Type': 'application/json'},
+    body: json.encode({
+      'token': token,
+      'new_password': newPassword,
+    }),
+  );
+  
+  if (response.statusCode == 200) {
+    // Navigate to login screen
+    Navigator.pushReplacementNamed(context, '/login');
+    showSnackBar('Password reset successful. Please login.');
+  } else if (response.statusCode == 400) {
+    final error = json.decode(response.body);
+    throw Exception(error['error']);
+  } else {
+    throw Exception('Failed to reset password');
+  }
+}
+```
+
+**Password Requirements**:
+- Minimum 12 characters
+- At least 1 uppercase letter (A-Z)
+- At least 1 lowercase letter (a-z)
+- At least 1 digit (0-9)
+- At least 1 special character (!@#$%^&*()_+-=[]{}|;:,.<>?)
 
 ## 👤 User Management (Admin Only)
 
@@ -507,9 +687,28 @@
 
 ## 📱 Flutter Integration Tips
 
+### Registration Flow
+```dart
+// 1. Load departments (no auth required)
+final departments = await loadDepartments(); // GET /api/v1/public/departments
+
+// 2. User selects department and year
+final selectedDeptId = "uuid";
+final selectedYear = 2;
+
+// 3. Load sections for selected department and year
+final sections = await loadSections(selectedDeptId, selectedYear); 
+// GET /api/v1/public/sections?department_id=uuid&year=2
+
+// 4. User completes registration
+final user = await register(registrationData); // POST /api/v1/auth/register
+```
+
+### API Integration Best Practices
 1. **Token Management**: Store tokens securely using flutter_secure_storage
 2. **Auto-Refresh**: Implement automatic token refresh on 401 responses
 3. **Error Handling**: Handle all HTTP status codes appropriately
 4. **WebSocket**: Use web_socket_channel for real-time features
 5. **File Uploads**: Use pre-signed URLs for direct cloud uploads
 6. **Pagination**: Implement infinite scroll with limit/offset parameters
+7. **Public Endpoints**: Use public endpoints for pre-auth data loading

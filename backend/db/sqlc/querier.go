@@ -13,6 +13,7 @@ import (
 
 type Querier interface {
 	CheckDailyOnDutyLimit(ctx context.Context, studentID uuid.UUID) (int64, error)
+	ClearPasswordResetToken(ctx context.Context, id uuid.UUID) error
 	CountDayOrders(ctx context.Context) (int64, error)
 	CountDepartments(ctx context.Context) (int64, error)
 	CountFacultySubjects(ctx context.Context) (int64, error)
@@ -65,6 +66,7 @@ type Querier interface {
 	GetSubstitutionForUpdate(ctx context.Context, id uuid.UUID) (Substitution, error)
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByResetToken(ctx context.Context, resetToken pgtype.Text) (User, error)
 	ListDayOrders(ctx context.Context, arg ListDayOrdersParams) ([]DayOrder, error)
 	ListDepartments(ctx context.Context, arg ListDepartmentsParams) ([]Department, error)
 	ListFacultySubjects(ctx context.Context, arg ListFacultySubjectsParams) ([]FacultySubject, error)
@@ -94,6 +96,7 @@ type Querier interface {
 	ListUsersByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]User, error)
 	ListUsersByRole(ctx context.Context, role string) ([]User, error)
 	ListUsersBySection(ctx context.Context, arg ListUsersBySectionParams) ([]User, error)
+	SetPasswordResetToken(ctx context.Context, arg SetPasswordResetTokenParams) error
 	UpdateDayOrder(ctx context.Context, arg UpdateDayOrderParams) (DayOrder, error)
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) (Department, error)
 	UpdateFacultySubject(ctx context.Context, arg UpdateFacultySubjectParams) (FacultySubject, error)

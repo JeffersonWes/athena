@@ -362,7 +362,122 @@ if (pm.response.code === 200) {
 
 ---
 
-### Step 13: Logout & Test Token Expiry (Wait 15+ minutes)
+### Step 13: Password Reset Flow
+
+#### 13a: Request Password Reset
+
+**POST** `{{base_url}}/api/v1/auth/forgot-password`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "student@acadsync.com"
+}
+```
+
+Expected Response (200):
+```json
+{
+  "message": "If the email exists, a password reset link has been sent"
+}
+```
+
+**Note**: Check server logs for the reset token. In production, this would be sent via email.
+
+**Test Script**:
+```javascript
+// Copy the reset token from server logs and set it manually
+// pm.environment.set("reset_token", "token-from-logs");
+```
+
+#### 13b: Reset Password with Token
+
+**POST** `{{base_url}}/api/v1/auth/reset-password`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "token": "{{reset_token}}",
+  "new_password": "NewSecurePass123!"
+}
+```
+
+Expected Response (200):
+```json
+{
+  "message": "Password has been successfully reset"
+}
+```
+
+#### 13c: Login with New Password
+
+**POST** `{{base_url}}/api/v1/auth/login`
+
+Headers:
+```
+Content-Type: application/json
+```
+
+Body:
+```json
+{
+  "email": "student@acadsync.com",
+  "password": "NewSecurePass123!"
+}
+```
+
+Expected: 200 OK with new access and refresh tokens
+
+**Test Script**:
+```javascript
+if (pm.response.code === 200) {
+    const response = pm.response.json();
+    pm.environment.set("auth_token", response.access_token);
+    pm.environment.set("refresh_token", response.refresh_token);
+}
+```
+
+#### 13d: Test Invalid/Expired Token
+
+**POST** `{{base_url}}/api/v1/auth/reset-password`
+
+Body:
+```json
+{
+  "token": "invalid-or-expired-token",
+  "new_password": "AnotherPass123!"
+}
+```
+
+Expected: 400 Bad Request - "Invalid or expired reset token"
+
+#### 13e: Test Weak Password on Reset
+
+**POST** `{{base_url}}/api/v1/auth/reset-password`
+
+Body:
+```json
+{
+  "token": "{{reset_token}}",
+  "new_password": "weak"
+}
+```
+
+Expected: 400 Bad Request with password strength error
+
+---
+
+### Step 14: Logout & Test Token Expiry (Wait 15+ minutes)
 
 After waiting for access token to expire (15 minutes), try:
 
@@ -404,7 +519,7 @@ Attempting another refresh with the same token should now return **401 Unauthori
 
 ---
 
-### Step 14: Create Periods
+### Step 15: Create Periods
 
 **POST** `{{base_url}}/api/v1/periods`
 
@@ -460,7 +575,7 @@ if (pm.response.code === 201) {
 
 ---
 
-### Step 15: List Periods
+### Step 16: List Periods
 
 **GET** `{{base_url}}/api/v1/periods?limit=10&offset=0`
 
@@ -471,7 +586,7 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 16: Get Schedule by Day Order
+### Step 17: Get Schedule by Day Order
 
 **GET** `{{base_url}}/api/v1/periods/schedule/{{section_id}}/{{day_order_id}}`
 
@@ -482,7 +597,7 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 17: Create Substitution (Login as Teacher)
+### Step 18: Create Substitution (Login as Teacher)
 
 First login as teacher:
 
@@ -518,9 +633,9 @@ Body:
 
 ---
 
-### Step 18: Get Active Substitutions
+### Step 19: Get Active Substitutions
 
-#### Step 18.1: Get My Active Substitutions (Recommended)
+#### Step 19.1: Get My Active Substitutions (Recommended)
 
 **GET** `{{base_url}}/api/v1/substitutions/active/my`
 
@@ -558,9 +673,9 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 19: File Upload Testing
+### Step 20: File Upload Testing
 
-#### Step 19.1: Generate Upload URL
+#### Step 20.1: Generate Upload URL
 
 **POST** `{{base_url}}/api/v1/files/upload-url`
 
@@ -606,7 +721,7 @@ Body:
 
 **Note**: GCS signed URLs require the exact Content-Type header that was specified during URL generation. The upload will fail if Content-Type doesn't match exactly.
 
-#### Step 19.3: Generate Download URL
+#### Step 20.3: Generate Download URL
 
 **GET** `{{base_url}}/api/v1/files/download/{{file_key}}`
 
@@ -624,7 +739,7 @@ if (pm.response.code === 200) {
 }
 ```
 
-#### Step 19.4: List User Files
+#### Step 20.4: List User Files
 
 **GET** `{{base_url}}/api/v1/files?category=documents`
 
@@ -692,7 +807,7 @@ Expected: 204 No Content
 
 ---
 
-### Step 20: Create On-Duty Request (Login as Student)
+### Step 21: Create On-Duty Request (Login as Student)
 
 Login as student:
 
@@ -740,7 +855,7 @@ if (pm.response.code === 201) {
 
 ---
 
-### Step 21: Create Leave Request (Student)
+### Step 22: Create Leave Request (Student)
 
 **POST** `{{base_url}}/api/v1/leave-requests`
 
@@ -772,7 +887,7 @@ if (pm.response.code === 201) {
 
 ---
 
-### Step 22: List On-Duty Requests
+### Step 23: List On-Duty Requests
 
 **GET** `{{base_url}}/api/v1/on-duty?limit=10&offset=0`
 
@@ -783,7 +898,7 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 23: List Leave Requests
+### Step 24: List Leave Requests
 
 **GET** `{{base_url}}/api/v1/leave-requests?limit=10&offset=0`
 
@@ -794,7 +909,7 @@ Authorization: Bearer {{auth_token}}
 
 ---
 
-### Step 24: Approve On-Duty Request (Login as Teacher)
+### Step 25: Approve On-Duty Request (Login as Teacher)
 
 Login as teacher:
 
@@ -827,7 +942,7 @@ Body:
 
 ---
 
-### Step 25: Approve Leave Request Status (Teacher)
+### Step 26: Approve Leave Request Status (Teacher)
 
 **PUT** `{{base_url}}/api/v1/leave-requests/{{leave_request_id}}/status`
 
@@ -846,9 +961,9 @@ Body:
 
 ---
 
-### Step 23: WebSocket Testing
+### Step 27: WebSocket Testing
 
-#### Step 23.1: Connect to WebSocket
+#### Step 27.1: Connect to WebSocket
 
 Use WebSocket client (Postman WebSocket or browser console):
 
@@ -900,7 +1015,7 @@ Expected Response:
 
 ---
 
-### Step 24: Rate Limiting Test
+### Step 28: Rate Limiting Test
 
 Make multiple rapid requests:
 
@@ -915,9 +1030,9 @@ After exceeding limit:
 
 ---
 
-### Step 25: Error Scenarios Testing
+### Step 29: Error Scenarios Testing
 
-#### Step 25.1: Daily Limit Testing (On-Duty)
+#### Step 29.1: Daily Limit Testing (On-Duty)
 
 Try creating multiple on-duty requests same day:
 
@@ -982,7 +1097,7 @@ Expected errors:
 
 ---
 
-### Step 26: Token Lifecycle Testing
+### Step 30: Token Lifecycle Testing
 
 #### Short-lived Access Token (15 minutes)
 1. Login and note `expires_at` timestamp
@@ -1016,9 +1131,9 @@ if (pm.response.code === 200) {
 
 ---
 
-### Step 27: Testing Update APIs
+### Step 31: Testing Update APIs
 
-#### Step 27.1: Update User Information
+#### Step 31.1: Update User Information
 **PUT** `{{base_url}}/api/v1/users/{{student_id}}`
 
 Headers:
@@ -1039,7 +1154,7 @@ Body:
 }
 ```
 
-#### Step 27.2: Update Department
+#### Step 31.2: Update Department
 **PUT** `{{base_url}}/api/v1/departments/{{department_id}}`
 
 Headers:
@@ -1137,9 +1252,9 @@ Body:
 
 ---
 
-### Step 28: Testing Delete APIs
+### Step 32: Testing Delete APIs
 
-#### Step 28.1: Delete Leave Request
+#### Step 32.1: Delete Leave Request
 **DELETE** `{{base_url}}/api/v1/leave-requests/{{leave_request_id}}`
 
 Headers:
@@ -1149,7 +1264,7 @@ Authorization: Bearer {{auth_token}}
 
 Expected: 200 OK with success message
 
-#### Step 28.2: Delete On-Duty Request
+#### Step 32.2: Delete On-Duty Request
 **DELETE** `{{base_url}}/api/v1/on-duty/{{on_duty_id}}`
 
 Headers:
@@ -1159,7 +1274,7 @@ Authorization: Bearer {{auth_token}}
 
 Expected: 200 OK with success message
 
-#### Step 28.3: Delete Substitution
+#### Step 32.3: Delete Substitution
 **DELETE** `{{base_url}}/api/v1/substitutions/{{substitution_id}}`
 
 Headers:
@@ -1219,16 +1334,16 @@ Expected: 200 OK with success message
 
 ---
 
-### Step 29: Authorization Testing for Update/Delete APIs
+### Step 33: Authorization Testing for Update/Delete APIs
 
-#### Step 29.1: Student Authorization Tests
+#### Step 33.1: Student Authorization Tests
 Test that students can only update/delete their own requests:
 
 1. **Valid**: Student updates their own leave request
 2. **Invalid**: Student tries to update another student's leave request (should get 403 Forbidden)
 3. **Invalid**: Student tries to delete admin-only resources (should get 403 Forbidden)
 
-#### Step 29.2: Teacher Authorization Tests
+#### Step 33.2: Teacher Authorization Tests
 Test that teachers can update/delete requests they're assigned to:
 
 1. **Valid**: Teacher updates leave request they're assigned as tutor

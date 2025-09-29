@@ -54,3 +54,20 @@ SELECT COUNT(*) FROM users WHERE is_deleted = false;
 
 -- name: CountUsersByRole :one
 SELECT COUNT(*) FROM users WHERE role = $1 AND is_deleted = false;
+
+-- name: SetPasswordResetToken :exec
+UPDATE users
+SET reset_token = $2, reset_token_expires_at = $3, updated_at = NOW()
+WHERE email = $1 AND is_deleted = false;
+
+-- name: GetUserByResetToken :one
+SELECT * FROM users 
+WHERE reset_token = $1 
+  AND reset_token_expires_at > NOW() 
+  AND is_deleted = false 
+LIMIT 1;
+
+-- name: ClearPasswordResetToken :exec
+UPDATE users
+SET reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
+WHERE id = $1;

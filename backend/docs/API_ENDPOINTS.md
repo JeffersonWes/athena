@@ -5,6 +5,8 @@
 - `POST /api/v1/auth/login` - User login (returns access + refresh tokens)
 - `POST /api/v1/auth/refresh` - Refresh access token using refresh token
 - `POST /api/v1/auth/logout` - Revoke refresh token and invalidate session
+- `POST /api/v1/auth/forgot-password` - Request password reset token
+- `POST /api/v1/auth/reset-password` - Reset password with token
 - `GET /api/v1/auth/me` - Get current user profile
 
 ## 👤 User Management
@@ -418,6 +420,60 @@ Content-Type: application/json
     "end_date": "2024-01-22"
 }
 ```
+
+## Password Reset
+
+### Forgot Password (Request Reset Token)
+```bash
+POST /api/v1/auth/forgot-password
+Content-Type: application/json
+
+{
+    "email": "user@university.edu"
+}
+```
+
+**Response** (200):
+```json
+{
+    "message": "If the email exists, a password reset link has been sent"
+}
+```
+
+**Notes**:
+- Returns same response whether email exists or not (security best practice)
+- Reset token valid for 1 hour
+- Token sent to server logs (TODO: integrate email service)
+- Rate limited to prevent abuse
+
+### Reset Password (Complete Reset)
+```bash
+POST /api/v1/auth/reset-password
+Content-Type: application/json
+
+{
+    "token": "reset-token-from-email",
+    "new_password": "NewSecurePass123!"
+}
+```
+
+**Response** (200):
+```json
+{
+    "message": "Password has been successfully reset"
+}
+```
+
+**Error Responses**:
+- `400 Bad Request` - Invalid/expired token or weak password
+- `500 Internal Server Error` - Server error
+
+**Password Requirements**:
+- Minimum 12 characters
+- At least 1 uppercase letter
+- At least 1 lowercase letter
+- At least 1 digit
+- At least 1 special character
 
 ## User Account Management
 

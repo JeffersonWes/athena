@@ -438,3 +438,102 @@ func (h *SectionHandler) DeleteSection(w http.ResponseWriter, r *http.Request) {
 		"message": fmt.Sprintf("Section '%s' deleted successfully", section.Name),
 	})
 }
+
+// ListSectionsPublic retrieves sections for public use (registration)
+func (h *SectionHandler) ListSectionsPublic(w http.ResponseWriter, r *http.Request) {
+	// Get query parameters for filtering
+	departmentIDStr := r.URL.Query().Get("department_id")
+	yearStr := r.URL.Query().Get("year")
+
+	params := db.ListSectionsParams{
+		Limit:  100, // Get all sections for dropdown
+		Offset: 0,
+	}
+
+	var sections []db.Section
+	var err error
+
+	// If both department and year are provided, filter by department first then filter by year
+	if departmentIDStr != "" && yearStr != "" {
+		departmentID, parseErr := uuid.Parse(departmentIDStr)
+		if parseErr != nil {
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID format")
+			return
+		}
+
+		year, parseErr := strconv.ParseInt(yearStr, 10, 32)
+		if parseErr != nil || year < 1 || year > 4 {
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid year: must be between 1 and 4")
+			return
+		}
+
+		// Get sections by department first
+		filterParams := db.ListSectionsByDepartmentParams{
+			Column1: departmentID,
+			Limit:   100,
+			Offset:  0,
+		}
+
+		allSections, err := h.repo.GetQueries().ListSectionsByDepartment(r.Context(), filterParams)
+		if err != nil {
+			log.Printf("List sections public failed - Database error: %v", err)
+			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve sections")
+			return
+		}
+
+		// Filter by year
+		for _, section := range allSections {
+			if section.Year == int32(year) {
+				sections = append(sections, section)
+			}
+		}
+	} else if departmentIDStr != "" {
+		// Filter by department only
+		departmentID, parseErr := uuid.Parse(departmentIDStr)
+		if parseErr != nil {
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid department ID format")
+			return
+		}
+
+		filterParams := db.ListSectionsByDepartmentParams{
+			Column1: departmentID,
+			Limit:   100,
+			Offset:  0,
+		}
+
+		sections, err = h.repo.GetQueries().ListSectionsByDepartment(r.Context(), filterParams)
+	} else if yearStr != "" {
+		// Filter by year only
+		year, parseErr := strconv.ParseInt(yearStr, 10, 32)
+		if parseErr != nil || year < 1 || year > 4 {
+			auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid year: must be between 1 and 4")
+			return
+		}
+
+		filterParams := db.ListSectionsByYearParams{
+			Year:   int32(year),
+			Limit:  100,
+			Offset: 0,
+		}
+
+		sections, err = h.repo.GetQueries().ListSectionsByYear(r.Context(), filterParams)
+	} else {
+		// Get all sections
+		sections, err = h.repo.GetQueries().ListSections(r.Context(), params)
+	}
+
+	if err != nil {
+		log.Printf("List sections public failed - Database error: %v", err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve sections")
+		return
+	}
+
+	// Return simplified response for public use
+	response := map[string]interface{}{
+		"sections": sections,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
+}

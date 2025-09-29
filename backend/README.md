@@ -16,6 +16,7 @@ AcadSync is a production-ready backend system that powers academic management fo
 - **🛡️ Paseto v4 Authentication**: Secure token-based authentication with 15-minute access tokens (JWT removed)
 - **🔄 Refresh Token System**: 7-day refresh tokens for seamless user experience
 - **🚪 Server-side Logout**: `/api/v1/auth/logout` revokes refresh tokens to prevent reuse on logout
+- **🔑 Password Reset**: Secure forgot password flow with time-limited tokens (1-hour expiry)
 - **👥 Role-Based Access Control**: Admin, Teacher, and Student roles with granular permissions
 - **🛡️ Rate Limiting**: Redis-based rate limiting with configurable limits per endpoint
 - **🔒 Password Strength Validation**: Enforced 12+ character passwords with complexity requirements (uppercase, lowercase, digits, symbols)
@@ -88,6 +89,7 @@ The server will start on `http://localhost:8080`
 ### 📖 Core Documentation
 - **[🔗 API Endpoints](docs/API_ENDPOINTS.md)** - Complete API reference with examples
 - **[📱 Flutter API Reference](docs/FLUTTER_API_REFERENCE.md)** - Complete Flutter integration guide with request/response examples
+- **[🔧 Flutter Troubleshooting](docs/FLUTTER_TROUBLESHOOTING.md)** - Common issues and solutions for Flutter integration
 - **[🧪 Testing Guide](docs/TESTING_GUIDE.md)** - Step-by-step testing instructions (23 comprehensive steps)
 - **[⚙️ Setup & Configuration](docs/SETUP_CONFIGURATION.md)** - Development and production setup
 - **[🔒 Security Features](docs/SECURITY_FEATURES.md)** - Password strength validation, soft deletes, and security measures

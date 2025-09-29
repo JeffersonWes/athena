@@ -12,6 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearPasswordResetToken = `-- name: ClearPasswordResetToken :exec
+UPDATE users
+SET reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
+WHERE id = $1
+`
+
+func (q *Queries) ClearPasswordResetToken(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearPasswordResetToken, id)
+	return err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users WHERE is_deleted = false
 `
@@ -39,7 +50,7 @@ INSERT INTO users (
   email, password_hash, full_name, role, department_id, section_id, year
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted
+) RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at
 `
 
 type CreateUserParams struct {
@@ -75,6 +86,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsDeleted,
+		&i.ResetToken,
+		&i.ResetTokenExpiresAt,
 	)
 	return i, err
 }
@@ -91,7 +104,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users WHERE id = $1 AND is_deleted = false LIMIT 1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users WHERE id = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -109,12 +122,14 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsDeleted,
+		&i.ResetToken,
+		&i.ResetTokenExpiresAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users WHERE email = $1 AND is_deleted = false LIMIT 1
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users WHERE email = $1 AND is_deleted = false LIMIT 1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -132,12 +147,43 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsDeleted,
+		&i.ResetToken,
+		&i.ResetTokenExpiresAt,
+	)
+	return i, err
+}
+
+const getUserByResetToken = `-- name: GetUserByResetToken :one
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users 
+WHERE reset_token = $1 
+  AND reset_token_expires_at > NOW() 
+  AND is_deleted = false 
+LIMIT 1
+`
+
+func (q *Queries) GetUserByResetToken(ctx context.Context, resetToken pgtype.Text) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByResetToken, resetToken)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Role,
+		&i.DepartmentID,
+		&i.SectionID,
+		&i.Year,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsDeleted,
+		&i.ResetToken,
+		&i.ResetTokenExpiresAt,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users
 WHERE is_deleted = false
 ORDER BY full_name
 LIMIT $1 OFFSET $2
@@ -169,6 +215,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsDeleted,
+			&i.ResetToken,
+			&i.ResetTokenExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -181,7 +229,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 }
 
 const listUsersByDepartment = `-- name: ListUsersByDepartment :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users
 WHERE department_id = $1 AND is_deleted = false
 ORDER BY full_name
 `
@@ -207,6 +255,8 @@ func (q *Queries) ListUsersByDepartment(ctx context.Context, departmentID pgtype
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsDeleted,
+			&i.ResetToken,
+			&i.ResetTokenExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -219,7 +269,7 @@ func (q *Queries) ListUsersByDepartment(ctx context.Context, departmentID pgtype
 }
 
 const listUsersByRole = `-- name: ListUsersByRole :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users
 WHERE role = $1 AND is_deleted = false
 ORDER BY full_name
 `
@@ -245,6 +295,8 @@ func (q *Queries) ListUsersByRole(ctx context.Context, role string) ([]User, err
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsDeleted,
+			&i.ResetToken,
+			&i.ResetTokenExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -257,7 +309,7 @@ func (q *Queries) ListUsersByRole(ctx context.Context, role string) ([]User, err
 }
 
 const listUsersBySection = `-- name: ListUsersBySection :many
-SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted FROM users
+SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users
 WHERE section_id = $1 AND is_deleted = false
 ORDER BY full_name
 LIMIT $2 OFFSET $3
@@ -290,6 +342,8 @@ func (q *Queries) ListUsersBySection(ctx context.Context, arg ListUsersBySection
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IsDeleted,
+			&i.ResetToken,
+			&i.ResetTokenExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -301,11 +355,28 @@ func (q *Queries) ListUsersBySection(ctx context.Context, arg ListUsersBySection
 	return items, nil
 }
 
+const setPasswordResetToken = `-- name: SetPasswordResetToken :exec
+UPDATE users
+SET reset_token = $2, reset_token_expires_at = $3, updated_at = NOW()
+WHERE email = $1 AND is_deleted = false
+`
+
+type SetPasswordResetTokenParams struct {
+	Email               string             `json:"email"`
+	ResetToken          pgtype.Text        `json:"reset_token"`
+	ResetTokenExpiresAt pgtype.Timestamptz `json:"reset_token_expires_at"`
+}
+
+func (q *Queries) SetPasswordResetToken(ctx context.Context, arg SetPasswordResetTokenParams) error {
+	_, err := q.db.Exec(ctx, setPasswordResetToken, arg.Email, arg.ResetToken, arg.ResetTokenExpiresAt)
+	return err
+}
+
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET email = $2, full_name = $3, role = $4, department_id = $5, section_id = $6, year = $7, updated_at = NOW()
 WHERE id = $1 AND is_deleted = false
-RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted
+RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at
 `
 
 type UpdateUserParams struct {
@@ -341,6 +412,8 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IsDeleted,
+		&i.ResetToken,
+		&i.ResetTokenExpiresAt,
 	)
 	return i, err
 }
