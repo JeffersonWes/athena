@@ -33,6 +33,24 @@ type FacultySubject struct {
 	IsDeleted bool               `json:"is_deleted"`
 }
 
+type File struct {
+	ID             uuid.UUID   `json:"id"`
+	OriginalName   string      `json:"original_name"`
+	FileKey        string      `json:"file_key"`
+	FileType       pgtype.Text `json:"file_type"`
+	FileSize       pgtype.Int8 `json:"file_size"`
+	UploadedByID   uuid.UUID   `json:"uploaded_by_id"`
+	UploadedByName pgtype.Text `json:"uploaded_by_name"`
+	Visibility     string      `json:"visibility"`
+	Category       string      `json:"category"`
+	SectionID      pgtype.UUID `json:"section_id"`
+	DepartmentID   pgtype.UUID `json:"department_id"`
+	Description    pgtype.Text `json:"description"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+	IsDeleted      bool        `json:"is_deleted"`
+}
+
 type FileShare struct {
 	ID           uuid.UUID `json:"id"`
 	FileKey      string    `json:"file_key"`

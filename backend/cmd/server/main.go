@@ -106,12 +106,11 @@ func main() {
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
 	leaveRequestHandler := handlers.NewLeaveRequestHandler(leaveRequestService)
 	requestHandler := handlers.NewRequestHandler(onDutyService, leaveRequestService)
-	fileHandler := handlers.NewFileHandler(fileService)
+	fileHandler := handlers.NewFileHandler(fileService, repo)
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
 	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, leaveRequestHandler, requestHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
-
 	// Server configuration
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
@@ -336,10 +335,11 @@ func setupRouter(
 			r.Route("/files", func(r chi.Router) {
 				r.Post("/upload-url", fileHandler.GenerateUploadURL)
 				r.Get("/download/*", fileHandler.GenerateDownloadURL)
-				r.Get("/", fileHandler.ListUserFiles)
-				r.Get("/my", fileHandler.ListMyFiles)
+				r.Get("/search", fileHandler.SearchFiles)
 				r.Get("/shared", fileHandler.ListSharedFiles)
+				r.Get("/my", fileHandler.ListMyFiles)
 				r.Get("/stats", fileHandler.GetFileStats)
+				r.Get("/", fileHandler.ListUserFiles)
 				r.Post("/{id}/share", fileHandler.ShareFile)
 				r.Delete("/*", fileHandler.DeleteFile)
 			})
