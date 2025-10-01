@@ -20,7 +20,8 @@ LIMIT $1 OFFSET $2;
 -- name: ListUsersByRole :many
 SELECT * FROM users
 WHERE role = $1 AND is_deleted = false
-ORDER BY full_name;
+ORDER BY full_name
+LIMIT $2 OFFSET $3;
 
 -- name: ListUsersByDepartment :many
 SELECT * FROM users
@@ -43,6 +44,12 @@ RETURNING *;
 UPDATE users
 SET password_hash = $2, updated_at = NOW()
 WHERE id = $1 AND is_deleted = false;
+
+-- name: UpdateUserRole :one
+UPDATE users
+SET role = $2, updated_at = NOW()
+WHERE id = $1 AND is_deleted = false
+RETURNING *;
 
 -- name: DeleteUser :exec
 UPDATE users

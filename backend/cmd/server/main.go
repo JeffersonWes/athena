@@ -204,6 +204,7 @@ func setupRouter(
 
 			// Auth routes (auth required)
 			r.Get("/auth/me", authHandler.Me)
+			r.Post("/auth/change-password", authHandler.ChangePassword)
 
 			// User routes
 			r.Route("/users", func(r chi.Router) {
@@ -218,7 +219,9 @@ func setupRouter(
 					r.Post("/bulk", userHandler.BulkCreateUsers)
 					r.Get("/stats", userHandler.GetUserStats)
 					r.Get("/search", userHandler.SearchUsers)
+					r.Get("/role/{role}", userHandler.GetUsersByRole)
 					r.Put("/{id}", userHandler.UpdateUser)
+					r.Put("/{id}/role", userHandler.AssignRole)
 					r.Delete("/{id}", userHandler.DeleteUser)
 					r.Post("/{id}/reset-password", userHandler.AdminResetPassword)
 					r.Put("/{id}/status", userHandler.UpdateUserStatus)

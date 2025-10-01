@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
+	"github.com/pratikab/athena/backend/internal/models"
 	"github.com/pratikab/athena/backend/internal/repository"
 )
 
@@ -125,19 +126,17 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	token = tokenPair.AccessToken
 	refreshToken = tokenPair.RefreshToken
 
-	response := LoginResponse{
-		Token:        token,
-		RefreshToken: refreshToken,
-		User: &UserInfo{
-			ID:           user.ID,
-			Email:        user.Email,
-			FullName:     user.FullName,
-			Role:         user.Role,
-			DepartmentID: departmentID,
-			SectionID:    sectionID,
-			Year:         year,
-		},
+	userInfo := &UserInfo{
+		ID:           user.ID,
+		Email:        user.Email,
+		FullName:     user.FullName,
+		Role:         user.Role,
+		DepartmentID: departmentID,
+		SectionID:    sectionID,
+		Year:         year,
 	}
+
+	response := models.NewAuthResponse(token, refreshToken, userInfo)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -192,9 +191,7 @@ func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := RefreshTokenResponse{
-		AccessToken: newAccessToken,
-	}
+	response := models.NewTokenResponse(newAccessToken)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -289,19 +286,17 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	token = tokenPair.AccessToken
 	refreshToken = tokenPair.RefreshToken
 
-	response := LoginResponse{
-		Token:        token,
-		RefreshToken: refreshToken,
-		User: &UserInfo{
-			ID:           user.ID,
-			Email:        user.Email,
-			FullName:     user.FullName,
-			Role:         user.Role,
-			DepartmentID: departmentID,
-			SectionID:    sectionID,
-			Year:         year,
-		},
+	userInfo := &UserInfo{
+		ID:           user.ID,
+		Email:        user.Email,
+		FullName:     user.FullName,
+		Role:         user.Role,
+		DepartmentID: departmentID,
+		SectionID:    sectionID,
+		Year:         year,
 	}
+
+	response := models.NewAuthResponse(token, refreshToken, userInfo)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -486,5 +481,80 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{
 		"message": "Password has been successfully reset",
+	})
+}
+
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" validate:"required"`
+	NewPassword     string `json:"new_password" validate:"required,min=12"`
+}
+
+// ChangePassword allows authenticated users to change their password
+func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	var req ChangePasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Get current user from context
+	userID, err := auth.GetUserIDFromContext(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Get user from database
+	user, err := h.repo.GetQueries().GetUser(r.Context(), userID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusNotFound, "User not found")
+		return
+	}
+
+	// Verify current password
+	if err := auth.CheckPassword(user.PasswordHash, req.CurrentPassword); err != nil {
+		log.Printf("Change password failed - Invalid current password for user: %s", user.Email)
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "Current password is incorrect")
+		return
+	}
+
+	// Validate new password strength
+	if err := auth.ValidatePasswordStrength(req.NewPassword); err != nil {
+		log.Printf("Change password failed - Weak new password for user %s: %v", user.Email, err)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "New password does not meet strength requirements: "+err.Error())
+		return
+	}
+
+	// Check if new password is different from current password
+	if err := auth.CheckPassword(user.PasswordHash, req.NewPassword); err == nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "New password must be different from current password")
+		return
+	}
+
+	// Hash new password
+	hashedPassword, err := auth.HashPassword(req.NewPassword)
+	if err != nil {
+		log.Printf("Failed to hash new password for user %s: %v", user.Email, err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to change password")
+		return
+	}
+
+	// Update password
+	err = h.repo.GetQueries().UpdateUserPassword(r.Context(), db.UpdateUserPasswordParams{
+		ID:           userID,
+		PasswordHash: hashedPassword,
+	})
+	if err != nil {
+		log.Printf("Failed to update password for user %s: %v", user.Email, err)
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to change password")
+		return
+	}
+
+	log.Printf("Password successfully changed for user: %s", user.Email)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{
+		"message": "Password has been successfully changed",
 	})
 }

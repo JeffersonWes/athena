@@ -70,14 +70,15 @@ func GetUserSectionIDFromContext(ctx context.Context) (*uuid.UUID, error) {
 
 // ErrorResponse represents an API error response
 type ErrorResponse struct {
-	Error string `json:"error"`
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
 }
 
 // WriteErrorResponse writes an error response to the HTTP response writer
 func WriteErrorResponse(w http.ResponseWriter, statusCode int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
-	json.NewEncoder(w).Encode(ErrorResponse{Error: message})
+	json.NewEncoder(w).Encode(ErrorResponse{Success: false, Error: message})
 }
 
 // WriteJSONResponse writes a JSON response to the HTTP response writer

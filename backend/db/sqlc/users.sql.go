@@ -272,10 +272,17 @@ const listUsersByRole = `-- name: ListUsersByRole :many
 SELECT id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at FROM users
 WHERE role = $1 AND is_deleted = false
 ORDER BY full_name
+LIMIT $2 OFFSET $3
 `
 
-func (q *Queries) ListUsersByRole(ctx context.Context, role string) ([]User, error) {
-	rows, err := q.db.Query(ctx, listUsersByRole, role)
+type ListUsersByRoleParams struct {
+	Role   string `json:"role"`
+	Limit  int32  `json:"limit"`
+	Offset int32  `json:"offset"`
+}
+
+func (q *Queries) ListUsersByRole(ctx context.Context, arg ListUsersByRoleParams) ([]User, error) {
+	rows, err := q.db.Query(ctx, listUsersByRole, arg.Role, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -432,4 +439,37 @@ type UpdateUserPasswordParams struct {
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
 	_, err := q.db.Exec(ctx, updateUserPassword, arg.ID, arg.PasswordHash)
 	return err
+}
+
+const updateUserRole = `-- name: UpdateUserRole :one
+UPDATE users
+SET role = $2, updated_at = NOW()
+WHERE id = $1 AND is_deleted = false
+RETURNING id, email, password_hash, full_name, role, department_id, section_id, year, created_at, updated_at, is_deleted, reset_token, reset_token_expires_at
+`
+
+type UpdateUserRoleParams struct {
+	ID   uuid.UUID `json:"id"`
+	Role string    `json:"role"`
+}
+
+func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserRole, arg.ID, arg.Role)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Role,
+		&i.DepartmentID,
+		&i.SectionID,
+		&i.Year,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsDeleted,
+		&i.ResetToken,
+		&i.ResetTokenExpiresAt,
+	)
+	return i, err
 }

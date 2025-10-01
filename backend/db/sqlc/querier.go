@@ -136,7 +136,7 @@ type Querier interface {
 	ListSubstitutionsByTeacher(ctx context.Context, arg ListSubstitutionsByTeacherParams) ([]Substitution, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error)
 	ListUsersByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]User, error)
-	ListUsersByRole(ctx context.Context, role string) ([]User, error)
+	ListUsersByRole(ctx context.Context, arg ListUsersByRoleParams) ([]User, error)
 	ListUsersBySection(ctx context.Context, arg ListUsersBySectionParams) ([]User, error)
 	MarkAllNotificationsAsRead(ctx context.Context, userID uuid.UUID) error
 	MarkNotificationAsRead(ctx context.Context, arg MarkNotificationAsReadParams) (Notification, error)
@@ -159,6 +159,7 @@ type Querier interface {
 	UpdateSubstitution(ctx context.Context, arg UpdateSubstitutionParams) (Substitution, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
+	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)

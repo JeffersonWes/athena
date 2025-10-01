@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	db "github.com/pratikab/athena/backend/db/sqlc"
 	"github.com/pratikab/athena/backend/internal/auth"
+	"github.com/pratikab/athena/backend/internal/models"
 	"github.com/pratikab/athena/backend/internal/repository"
 )
 
@@ -573,4 +574,139 @@ func (h *UserHandler) UpdateUserStatus(w http.ResponseWriter, r *http.Request) {
 		"message":   fmt.Sprintf("User status updated: %s", user.Email),
 		"is_active": req.IsActive,
 	})
+}
+
+// GetUsersByRole retrieves users by their role
+func (h *UserHandler) GetUsersByRole(w http.ResponseWriter, r *http.Request) {
+	role := chi.URLParam(r, "role")
+	if role == "" {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Role parameter is required")
+		return
+	}
+
+	// Validate role
+	validRoles := []string{"student", "teacher", "admin"}
+	isValidRole := false
+	for _, validRole := range validRoles {
+		if role == validRole {
+			isValidRole = true
+			break
+		}
+	}
+	if !isValidRole {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid role. Must be one of: student, teacher, admin")
+		return
+	}
+
+	// Parse pagination parameters
+	limitStr := r.URL.Query().Get("limit")
+	offsetStr := r.URL.Query().Get("offset")
+	
+	limit := int32(20) // default limit
+	if limitStr != "" {
+		if l, err := strconv.ParseInt(limitStr, 10, 32); err == nil && l > 0 {
+			limit = int32(l)
+		}
+	}
+
+	offset := int32(0)
+	if offsetStr != "" {
+		if o, err := strconv.ParseInt(offsetStr, 10, 32); err == nil && o >= 0 {
+			offset = int32(o)
+		}
+	}
+
+	// Get users by role using a custom query
+	users, err := h.repo.GetQueries().ListUsersByRole(r.Context(), db.ListUsersByRoleParams{
+		Role:   role,
+		Limit:  limit,
+		Offset: offset,
+	})
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve users by role")
+		return
+	}
+
+	// Remove password hashes from response
+	for i := range users {
+		users[i].PasswordHash = ""
+	}
+
+	// Create response in the expected format
+	meta := &models.ListMeta{
+		Total:  int64(len(users)),
+		Limit:  limit,
+		Offset: offset,
+	}
+
+	response := models.NewListResponse(users, meta)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
+}
+
+// AssignRole assigns a role to a user
+func (h *UserHandler) AssignRole(w http.ResponseWriter, r *http.Request) {
+	idStr := chi.URLParam(r, "id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid user ID: must be a valid UUID")
+		return
+	}
+
+	var req struct {
+		Role string `json:"role" validate:"required"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// Validate role
+	validRoles := []string{"student", "teacher", "admin"}
+	isValidRole := false
+	for _, validRole := range validRoles {
+		if req.Role == validRole {
+			isValidRole = true
+			break
+		}
+	}
+	if !isValidRole {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid role. Must be one of: student, teacher, admin")
+		return
+	}
+
+	// Check if user exists
+	user, err := h.repo.GetQueries().GetUser(r.Context(), id)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			auth.WriteErrorResponse(w, http.StatusNotFound, "User not found")
+		} else {
+			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve user")
+		}
+		return
+	}
+
+	// Update user role
+	updatedUser, err := h.repo.GetQueries().UpdateUserRole(r.Context(), db.UpdateUserRoleParams{
+		ID:   id,
+		Role: req.Role,
+	})
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to update user role")
+		return
+	}
+
+	// Remove password hash from response
+	updatedUser.PasswordHash = ""
+
+	// Create response in the expected format
+	message := fmt.Sprintf("Role updated successfully for user: %s", user.Email)
+	response := models.NewMapResponseWithMessage(updatedUser, message)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(response)
 }
