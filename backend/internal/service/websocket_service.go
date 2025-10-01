@@ -200,6 +200,7 @@ func (ws *WebSocketService) handleClientMessage(conn *websocket.Conn, userID uui
 		response := NotificationMessage{
 			Type:      "pong",
 			Message:   "pong",
+			Data:      map[string]interface{}{}, // Empty map instead of nil
 			Timestamp: time.Now(),
 		}
 		ws.sendToConnection(conn, response)

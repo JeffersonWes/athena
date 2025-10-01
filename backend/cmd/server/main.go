@@ -203,17 +203,22 @@ func setupRouter(
 
 			// User routes
 			r.Route("/users", func(r chi.Router) {
-				r.Use(custommiddleware.RequireRole("admin"))
-				r.Get("/", userHandler.ListUsers)
-				r.Post("/", userHandler.CreateUser)
-				r.Post("/bulk", userHandler.BulkCreateUsers)
-				r.Get("/stats", userHandler.GetUserStats)
-				r.Get("/search", userHandler.SearchUsers)
+				// Public user info endpoint (for file uploader names, etc.)
 				r.Get("/{id}", userHandler.GetUser)
-				r.Put("/{id}", userHandler.UpdateUser)
-				r.Delete("/{id}", userHandler.DeleteUser)
-				r.Post("/{id}/reset-password", userHandler.AdminResetPassword)
-				r.Put("/{id}/status", userHandler.UpdateUserStatus)
+				
+				// Admin-only routes
+				r.Group(func(r chi.Router) {
+					r.Use(custommiddleware.RequireRole("admin"))
+					r.Get("/", userHandler.ListUsers)
+					r.Post("/", userHandler.CreateUser)
+					r.Post("/bulk", userHandler.BulkCreateUsers)
+					r.Get("/stats", userHandler.GetUserStats)
+					r.Get("/search", userHandler.SearchUsers)
+					r.Put("/{id}", userHandler.UpdateUser)
+					r.Delete("/{id}", userHandler.DeleteUser)
+					r.Post("/{id}/reset-password", userHandler.AdminResetPassword)
+					r.Put("/{id}/status", userHandler.UpdateUserStatus)
+				})
 			})
 
 			// Self-delete account route (any authenticated user)
