@@ -80,6 +80,25 @@ type LeaveRequest struct {
 	IsDeleted bool        `json:"is_deleted"`
 }
 
+type Notification struct {
+	ID      uuid.UUID `json:"id"`
+	UserID  uuid.UUID `json:"user_id"`
+	Title   string    `json:"title"`
+	Message string    `json:"message"`
+	// info | success | warning | error | substitution | request | system
+	Type string `json:"type"`
+	// low | normal | high | urgent
+	Priority   string `json:"priority"`
+	IsRead     bool   `json:"is_read"`
+	IsArchived bool   `json:"is_archived"`
+	// Additional JSON data for the notification
+	Data       []byte             `json:"data"`
+	CreatedAt  time.Time          `json:"created_at"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+	ReadAt     pgtype.Timestamptz `json:"read_at"`
+	ArchivedAt pgtype.Timestamptz `json:"archived_at"`
+}
+
 type OnDutyRequest struct {
 	ID          uuid.UUID   `json:"id"`
 	StudentID   uuid.UUID   `json:"student_id"`

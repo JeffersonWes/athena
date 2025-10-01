@@ -109,8 +109,7 @@ func (h *SectionHandler) CreateSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("Section created successfully: %s in %s (ID: %d)", section.Name, department.Name, section.ID)
-	w.Header().Set("Content-Type", "application/json")
+	log.Printf("Section created successfully: %s in %s (ID: %s)", section.Name, department.Name, section.ID)
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(section)
 }
@@ -120,16 +119,16 @@ func (h *SectionHandler) GetSection(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := auth.ParseIDFromURL(idStr)
 	if err != nil {
-		log.Printf("Get section failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a positive integer")
+		log.Printf("Get section failed - Invalid UUID format: %s", idStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
 		return
 	}
 
 	section, err := h.repo.GetQueries().GetSection(r.Context(), id)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			log.Printf("Get section failed - Section not found: ID %d", id)
-			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Section with ID %d not found", id))
+			log.Printf("Get section failed - Section not found: ID %s", id)
+			auth.WriteErrorResponse(w, http.StatusNotFound, fmt.Sprintf("Section with ID %s not found", id))
 		} else {
 			log.Printf("Get section failed - Database error: %v", err)
 			auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to retrieve section: database error")
@@ -297,8 +296,8 @@ func (h *SectionHandler) UpdateSection(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := auth.ParseIDFromURL(idStr)
 	if err != nil {
-		log.Printf("Update section failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a positive integer")
+		log.Printf("Update section failed - Invalid UUID format: %s", idStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
 		return
 	}
 
@@ -387,7 +386,7 @@ func (h *SectionHandler) UpdateSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("Section updated successfully: %s in %s (ID: %d)", section.Name, department.Name, section.ID)
+	log.Printf("Section updated successfully: %s in %s (ID: %s)", section.Name, department.Name, section.ID)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(section)
@@ -398,8 +397,8 @@ func (h *SectionHandler) DeleteSection(w http.ResponseWriter, r *http.Request) {
 	idStr := chi.URLParam(r, "id")
 	id, err := auth.ParseIDFromURL(idStr)
 	if err != nil {
-		log.Printf("Delete section failed - Invalid ID format: %s", idStr)
-		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a positive integer")
+		log.Printf("Delete section failed - Invalid UUID format: %s", idStr)
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid section ID: must be a valid UUID")
 		return
 	}
 
@@ -431,7 +430,7 @@ func (h *SectionHandler) DeleteSection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("Section soft deleted successfully: %s (ID: %d)", section.Name, id)
+	log.Printf("Section soft deleted successfully: %s (ID: %s)", section.Name, id)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{

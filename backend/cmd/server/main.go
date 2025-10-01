@@ -102,15 +102,17 @@ func main() {
 	subjectHandler := handlers.NewSubjectHandler(repo.GetQueries())
 	dayOrderHandler := handlers.NewDayOrderHandler(repo)
 	periodHandler := handlers.NewPeriodHandler(repo)
+	scheduleHandler := handlers.NewScheduleHandler(repo)
 	substitutionHandler := handlers.NewSubstitutionHandler(substitutionService)
 	onDutyHandler := handlers.NewOnDutyHandler(onDutyService)
 	leaveRequestHandler := handlers.NewLeaveRequestHandler(leaveRequestService)
 	requestHandler := handlers.NewRequestHandler(onDutyService, leaveRequestService)
 	fileHandler := handlers.NewFileHandler(fileService, repo)
+	notificationHandler := handlers.NewNotificationHandler(repo)
 	wsHandler := handlers.NewWebSocketHandler(wsService)
 
 	// Setup router
-	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, substitutionHandler, onDutyHandler, leaveRequestHandler, requestHandler, fileHandler, wsHandler, pasetoManager, rateLimiter)
+	router := setupRouter(authHandler, userHandler, departmentHandler, sectionHandler, subjectHandler, dayOrderHandler, periodHandler, scheduleHandler, substitutionHandler, onDutyHandler, leaveRequestHandler, requestHandler, fileHandler, notificationHandler, wsHandler, pasetoManager, rateLimiter)
 	// Server configuration
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
@@ -149,11 +151,13 @@ func setupRouter(
 	subjectHandler *handlers.SubjectHandler,
 	dayOrderHandler *handlers.DayOrderHandler,
 	periodHandler *handlers.PeriodHandler,
+	scheduleHandler *handlers.ScheduleHandler,
 	substitutionHandler *handlers.SubstitutionHandler,
 	onDutyHandler *handlers.OnDutyHandler,
 	leaveRequestHandler *handlers.LeaveRequestHandler,
 	requestHandler *handlers.RequestHandler,
 	fileHandler *handlers.FileHandler,
+	notificationHandler *handlers.NotificationHandler,
 	wsHandler *handlers.WebSocketHandler,
 	pasetoManager *auth.PasetoManager,
 	rateLimiter *custommiddleware.RateLimiter,
@@ -273,6 +277,28 @@ func setupRouter(
 				r.Get("/schedule/{section_id}/{day_order_id}", periodHandler.GetScheduleByDayOrder)
 			})
 
+			// Schedule routes
+			r.Route("/schedule", func(r chi.Router) {
+				r.Get("/", scheduleHandler.GetSchedules)
+				r.Get("/today", scheduleHandler.GetTodaySchedule)
+				r.Get("/week", scheduleHandler.GetWeekSchedule)
+				r.Get("/{id}", scheduleHandler.GetScheduleById)
+				r.With(custommiddleware.RequireAdmin()).Post("/", scheduleHandler.CreateSchedule)
+				r.With(custommiddleware.RequireAdmin()).Put("/{id}", scheduleHandler.UpdateSchedule)
+				r.With(custommiddleware.RequireAdmin()).Delete("/{id}", scheduleHandler.DeleteSchedule)
+				r.Get("/day-order/current", scheduleHandler.GetCurrentDayOrder)
+				r.With(custommiddleware.RequireAdmin()).Post("/day-order/set", scheduleHandler.SetDayOrder)
+				r.Get("/periods", scheduleHandler.GetPeriodConfiguration)
+				r.With(custommiddleware.RequireAdmin()).Put("/periods", scheduleHandler.UpdatePeriodConfiguration)
+			})
+
+			// Timetable routes
+			r.Route("/timetable", func(r chi.Router) {
+				r.Get("/", scheduleHandler.GetTimetable)
+				r.With(custommiddleware.RequireAdmin()).Post("/generate", scheduleHandler.GenerateTimetable)
+				r.With(custommiddleware.RequireAdmin()).Put("/bulk-update", scheduleHandler.BulkUpdateSchedules)
+			})
+
 			// Substitution routes (teachers and admins)
 			r.Route("/substitutions", func(r chi.Router) {
 				r.With(custommiddleware.RequireTeacher()).Post("/", substitutionHandler.CreateSubstitution)
@@ -344,9 +370,31 @@ func setupRouter(
 				r.Get("/shared", fileHandler.ListSharedFiles)
 				r.Get("/my", fileHandler.ListMyFiles)
 				r.Get("/stats", fileHandler.GetFileStats)
+				r.Get("/{id}", fileHandler.GetFileById)
 				r.Get("/", fileHandler.ListUserFiles)
 				r.Post("/{id}/share", fileHandler.ShareFile)
+				r.Delete("/{id}/unshare", fileHandler.UnshareFile)
 				r.Delete("/*", fileHandler.DeleteFile)
+			})
+
+			// Notification routes
+			r.Route("/notifications", func(r chi.Router) {
+				r.Get("/", notificationHandler.GetNotifications)
+				r.Get("/unread", notificationHandler.GetUnreadNotifications)
+				r.Get("/count", notificationHandler.GetNotificationCounts)
+				r.Get("/{id}", notificationHandler.GetNotificationById)
+				r.Post("/", notificationHandler.CreateNotification)
+				r.Put("/{id}/read", notificationHandler.MarkAsRead)
+				r.Put("/{id}/unread", notificationHandler.MarkAsUnread)
+				r.Put("/mark-all-read", notificationHandler.MarkAllAsRead)
+				r.Put("/{id}/archive", notificationHandler.ArchiveNotification)
+				r.Delete("/{id}", notificationHandler.DeleteNotification)
+				r.Post("/bulk-read", notificationHandler.BulkMarkAsRead)
+				r.Post("/bulk-delete", notificationHandler.BulkDeleteNotifications)
+				r.Get("/settings", notificationHandler.GetNotificationSettings)
+				r.Put("/settings", notificationHandler.UpdateNotificationSettings)
+				r.Post("/register-device", notificationHandler.RegisterDevice)
+				r.Delete("/unregister-device", notificationHandler.UnregisterDevice)
 			})
 
 			// WebSocket stats (admin only)

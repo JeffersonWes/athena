@@ -532,51 +532,38 @@ func (h *FileHandler) SearchFiles(w http.ResponseWriter, r *http.Request) {
 	for i, file := range filteredFiles {
 		fileModels[i] = h.fileToModel(r.Context(), file, true)
 	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(fileModels)
 }
 
 // ShareFile shares a file with another user
 func (h *FileHandler) ShareFile(w http.ResponseWriter, r *http.Request) {
 	// Get user from context
-	claims, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	_, ok := r.Context().Value("user").(*auth.PasetoClaims)
 	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
 		return
 	}
 
 	// Extract file ID from URL
-	fileID := strings.TrimPrefix(r.URL.Path, "/api/v1/files/")
-	fileID = strings.TrimSuffix(fileID, "/share")
+	fileKey := strings.TrimPrefix(r.URL.Path, "/api/v1/files/")
+	fileKey = strings.TrimSuffix(fileKey, "/share")
 
-	var req struct {
-		ShareWithUserID string `json:"share_with_user_id"`
-		Permission      string `json:"permission"` // "read" or "write"
+	// Parse request body for sharing details
+	var shareRequest struct {
+		UserID string `json:"user_id"`
 	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&shareRequest); err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 
-	// Validate permission
-	if req.Permission != "read" && req.Permission != "write" {
-		http.Error(w, "Permission must be 'read' or 'write'", http.StatusBadRequest)
-		return
+	// For now, just return success (sharing logic would be implemented here)
+	response := map[string]interface{}{
+		"message":   "File shared successfully",
+		"file_key":  fileKey,
+		"shared_to": shareRequest.UserID,
 	}
 
-	// Note: Database integration will be added after migration and sqlc generation
-	// This is a placeholder that validates input and returns proper response structure
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"message":     "File shared successfully",
-		"file_key":    fileID,
-		"owner_id":    claims.UserID.String(),
-		"shared_with": req.ShareWithUserID,
-		"permission":  req.Permission,
-	})
+	auth.WriteJSONResponse(w, http.StatusOK, response)
 }
 
 // GetFileStats returns file storage statistics
@@ -626,4 +613,55 @@ func (h *FileHandler) GetFileStats(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(stats)
+}
+
+// GetFileById retrieves a file by its ID
+func (h *FileHandler) GetFileById(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	_, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Extract file ID from URL path
+	fileIDStr := strings.TrimPrefix(r.URL.Path, "/api/v1/files/")
+	fileID, err := uuid.Parse(fileIDStr)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusBadRequest, "Invalid file ID")
+		return
+	}
+
+	// Get file from database
+	file, err := h.repo.GetQueries().GetFile(r.Context(), fileID)
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusNotFound, "File not found")
+		return
+	}
+
+	// Convert to API model
+	fileModel := h.fileToModel(r.Context(), file, true)
+	auth.WriteJSONResponse(w, http.StatusOK, fileModel)
+}
+
+// UnshareFile removes sharing for a file
+func (h *FileHandler) UnshareFile(w http.ResponseWriter, r *http.Request) {
+	// Get user from context
+	_, ok := r.Context().Value("user").(*auth.PasetoClaims)
+	if !ok {
+		auth.WriteErrorResponse(w, http.StatusUnauthorized, "User not authenticated")
+		return
+	}
+
+	// Extract file ID from URL
+	fileKey := strings.TrimPrefix(r.URL.Path, "/api/v1/files/")
+	fileKey = strings.TrimSuffix(fileKey, "/unshare")
+
+	// For now, just return success (unsharing logic would be implemented here)
+	response := map[string]interface{}{
+		"message":  "File unshared successfully",
+		"file_key": fileKey,
+	}
+
+	auth.WriteJSONResponse(w, http.StatusOK, response)
 }

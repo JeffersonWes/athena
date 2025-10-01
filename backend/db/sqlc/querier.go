@@ -13,6 +13,9 @@ import (
 
 type Querier interface {
 	ApproveSubstitution(ctx context.Context, arg ApproveSubstitutionParams) (Substitution, error)
+	ArchiveNotification(ctx context.Context, arg ArchiveNotificationParams) (Notification, error)
+	BulkDeleteNotifications(ctx context.Context, arg BulkDeleteNotificationsParams) error
+	BulkMarkAsRead(ctx context.Context, arg BulkMarkAsReadParams) error
 	CheckDailyOnDutyLimit(ctx context.Context, studentID uuid.UUID) (int64, error)
 	ClearPasswordResetToken(ctx context.Context, id uuid.UUID) error
 	CountDayOrders(ctx context.Context) (int64, error)
@@ -23,12 +26,14 @@ type Querier interface {
 	CountFilesByCategory(ctx context.Context, arg CountFilesByCategoryParams) (int64, error)
 	CountFilesByUser(ctx context.Context, uploadedByID uuid.UUID) (int64, error)
 	CountLeaveRequests(ctx context.Context) (int64, error)
+	CountNotificationsByType(ctx context.Context, arg CountNotificationsByTypeParams) (int64, error)
 	CountOnDutyRequests(ctx context.Context) (int64, error)
 	CountPeriods(ctx context.Context) (int64, error)
 	CountSections(ctx context.Context) (int64, error)
 	CountSubjects(ctx context.Context) (int64, error)
 	CountSubstitutions(ctx context.Context) (int64, error)
 	CountSubstitutionsByStatus(ctx context.Context, status pgtype.Text) (int64, error)
+	CountUnreadNotifications(ctx context.Context, userID uuid.UUID) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CountUsersByRole(ctx context.Context, role string) (int64, error)
 	CreateDayOrder(ctx context.Context, name string) (DayOrder, error)
@@ -37,6 +42,7 @@ type Querier interface {
 	CreateFile(ctx context.Context, arg CreateFileParams) (File, error)
 	CreateFileShare(ctx context.Context, arg CreateFileShareParams) (FileShare, error)
 	CreateLeaveRequest(ctx context.Context, arg CreateLeaveRequestParams) (LeaveRequest, error)
+	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateOnDutyRequest(ctx context.Context, arg CreateOnDutyRequestParams) (OnDutyRequest, error)
 	CreatePeriod(ctx context.Context, arg CreatePeriodParams) (Period, error)
 	CreateSection(ctx context.Context, arg CreateSectionParams) (Section, error)
@@ -51,6 +57,7 @@ type Querier interface {
 	DeleteFileShare(ctx context.Context, id uuid.UUID) error
 	DeleteFileShareByKey(ctx context.Context, arg DeleteFileShareByKeyParams) error
 	DeleteLeaveRequest(ctx context.Context, id uuid.UUID) error
+	DeleteNotification(ctx context.Context, arg DeleteNotificationParams) error
 	DeleteOnDutyRequest(ctx context.Context, id uuid.UUID) error
 	DeletePeriod(ctx context.Context, id uuid.UUID) error
 	DeleteSection(ctx context.Context, dollar_1 uuid.UUID) error
@@ -72,6 +79,11 @@ type Querier interface {
 	GetLeaveRequest(ctx context.Context, id uuid.UUID) (LeaveRequest, error)
 	GetMyActiveSubstitutionsAsStudent(ctx context.Context, sectionID uuid.UUID) ([]GetMyActiveSubstitutionsAsStudentRow, error)
 	GetMyActiveSubstitutionsAsTeacher(ctx context.Context, absentTeacherID uuid.UUID) ([]GetMyActiveSubstitutionsAsTeacherRow, error)
+	GetNotification(ctx context.Context, id uuid.UUID) (Notification, error)
+	GetNotificationStats(ctx context.Context, userID uuid.UUID) (GetNotificationStatsRow, error)
+	GetNotificationsByPriority(ctx context.Context, arg GetNotificationsByPriorityParams) ([]Notification, error)
+	GetNotificationsByType(ctx context.Context, arg GetNotificationsByTypeParams) ([]Notification, error)
+	GetNotificationsByUser(ctx context.Context, arg GetNotificationsByUserParams) ([]Notification, error)
 	GetOnDutyRequest(ctx context.Context, id uuid.UUID) (OnDutyRequest, error)
 	GetPeriod(ctx context.Context, id uuid.UUID) (Period, error)
 	GetPeriodForUpdate(ctx context.Context, id uuid.UUID) (Period, error)
@@ -83,6 +95,7 @@ type Querier interface {
 	GetSubstitutionForUpdate(ctx context.Context, id uuid.UUID) (Substitution, error)
 	GetSubstitutionsByStatus(ctx context.Context, arg GetSubstitutionsByStatusParams) ([]Substitution, error)
 	GetTotalFileSizeByUser(ctx context.Context, uploadedByID uuid.UUID) (interface{}, error)
+	GetUnreadNotifications(ctx context.Context, userID uuid.UUID) ([]Notification, error)
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByResetToken(ctx context.Context, resetToken pgtype.Text) (User, error)
@@ -125,6 +138,9 @@ type Querier interface {
 	ListUsersByDepartment(ctx context.Context, departmentID pgtype.UUID) ([]User, error)
 	ListUsersByRole(ctx context.Context, role string) ([]User, error)
 	ListUsersBySection(ctx context.Context, arg ListUsersBySectionParams) ([]User, error)
+	MarkAllNotificationsAsRead(ctx context.Context, userID uuid.UUID) error
+	MarkNotificationAsRead(ctx context.Context, arg MarkNotificationAsReadParams) (Notification, error)
+	MarkNotificationAsUnread(ctx context.Context, arg MarkNotificationAsUnreadParams) (Notification, error)
 	RejectSubstitution(ctx context.Context, arg RejectSubstitutionParams) (Substitution, error)
 	SearchFiles(ctx context.Context, arg SearchFilesParams) ([]File, error)
 	SetPasswordResetToken(ctx context.Context, arg SetPasswordResetTokenParams) error
