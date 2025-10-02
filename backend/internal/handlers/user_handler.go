@@ -415,11 +415,18 @@ func (h *UserHandler) GetUserStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	departmentCount, err := h.repo.GetQueries().CountDepartments(r.Context())
+	if err != nil {
+		auth.WriteErrorResponse(w, http.StatusInternalServerError, "Failed to count departments")
+		return
+	}
+
 	stats := map[string]interface{}{
-		"total":    totalUsers,
-		"students": studentCount,
-		"teachers": teacherCount,
-		"admins":   adminCount,
+		"total_users": totalUsers,
+		"students":    studentCount,
+		"teachers":    teacherCount,
+		"admins":      adminCount,
+		"departments": departmentCount,
 		"by_role": map[string]int64{
 			"student": studentCount,
 			"teacher": teacherCount,
@@ -427,9 +434,10 @@ func (h *UserHandler) GetUserStats(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
+	response := models.NewStatsResponse(stats)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(stats)
+	json.NewEncoder(w).Encode(response)
 }
 
 // SearchUsers searches users by email or name
