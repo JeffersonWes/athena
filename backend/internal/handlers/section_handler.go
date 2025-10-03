@@ -110,6 +110,7 @@ func (h *SectionHandler) CreateSection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("Section created successfully: %s in %s (ID: %s)", section.Name, department.Name, section.ID)
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(section)
 }
